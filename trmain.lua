@@ -1,3 +1,32 @@
+-- ==== UEA HARDENING ====
+if not task then
+    local t = {}
+    t.wait = wait
+    t.spawn = spawn or function(f, ...)
+        local co, args = coroutine.create(f), table.pack(...)
+        coroutine.resume(co, table.unpack(args, 1, args.n))
+        return co
+    end
+    t.delay = function(d, f, ...)
+        local args = table.pack(...)
+        return t.spawn(function() t.wait(d); f(table.unpack(args, 1, args.n)) end)
+    end
+    t.defer = function(f, ...) return t.spawn(f, ...) end
+    task = t
+end
+if not warn then warn = function(...) print("[WARN]", ...) end end
+if not typeof then
+    typeof = function(v)
+        if type(v) == "userdata" then
+            if pcall(function() return v.X + v.Y + v.Z end) then return "Vector3" end
+            if pcall(function() return v.Position end) then return "CFrame" end
+        end
+        return type(v)
+    end
+end
+if not getgenv then getgenv = function() return _G end end
+-- ==== /UEA HARDENING ====
+
 local src = [==[
 -- UNIVERSAL EA V20 — WALL SHOOT + AUTO PLAY + AI LEARNING
 -- RightShift menü | Insert gizle | Sol tık aim / ESP kilidi
@@ -1004,7 +1033,8 @@ end
 local function UpdateTrigger(cam)
     if not C.TriggerBot or C.AutoPlay or C.AutoFire then return end
     if (UI.Menu and UI.Menu.Visible) or UIS:GetFocusedTextBox() then return end
-    local mpos = UIS:GetMouseLocation()
+    local mpos = UIS.GetMouseLocation and UIS:GetMouseLocation()
+        or (Workspace.CurrentCamera.ViewportSize / 2)
     local best, bestD = nil, 12 + C.AimAlignment
     for _, p in ipairs(Players:GetPlayers()) do
         local t = ValidateTarget(p, cam, C.AutoFireFloorCheck, C.AutoFireWallCheck and not C.WallShoot)
