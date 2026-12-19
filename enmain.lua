@@ -83,6 +83,9 @@ local DEFAULTS = {
     APReloadInterval=2.5, APPickupRange=25, APFloorCheck=true, APWallCheck=true,
     APWallMode="HARD", APSwitchMargin=25, APSwitchTime=1.5, APManualOverride=true,
     APWanderFallback=true,
+    APStrafe=true, APStrafeSpeed=16, APKiteDist=14, APBurst=3, APBurstPause=0.3,
+    APRetreat=false, APRetreatHP=30, APLead=0.8, APPeek=true, APPeekDist=10,
+    APCombatMove=true,
 }
 
 local LIMITS = {
@@ -98,6 +101,8 @@ local LIMITS = {
     WallSamples={1,6}, WallVisibleRatio={0.05,1}, WallMinThickness={0,2}, WallTransparencyLimit={0.5,1},
     APRange={20,1000}, APAttackRange={5,250}, APStopDistance={3,80}, APRepath={0.1,2},
     APReloadInterval={0.5,10}, APPickupRange={5,80}, APSwitchMargin={0,200}, APSwitchTime={0.2,5},
+    APStrafeSpeed={0,30}, APKiteDist={5,60}, APBurst={0,10}, APBurstPause={0.05,1.5},
+    APRetreatHP={5,90}, APLead={0,2}, APPeekDist={3,25},
 }
 
 local C = table.clone(DEFAULTS)
@@ -134,6 +139,8 @@ local AP = {
     LastReload=-100, LastPickup=-100, LastEquip=-100, LastRespawn=-100, LastAFK=-100, LastWander=-100,
     StuckPos=nil, StuckSince=0, DeadSince=nil, WanderPos=nil,
     ChasePlayer=nil, ChaseSince=0, ManualUntil=0, PauseReason="",
+    StrafeDir=1, StrafeFlip=0, BurstLeft=nil, BurstEnd=0,
+    LastSelect=-100, RecoverUntil=0, RecoverDir=nil,
     Prompts={}, Status="Auto Play: OFF",
 }
 
@@ -945,6 +952,8 @@ local function APReset()
     AP.Target, AP.Path, AP.Index, AP.WanderPos = nil, nil, 1, nil
     AP.StuckPos, AP.StuckSince, AP.LastPathPos = nil, 0, nil
     AP.PathBusy, AP.PauseReason, AP.Walking, AP.ChasePlayer = false, "", false, nil
+    AP.StrafeDir, AP.StrafeFlip, AP.BurstLeft, AP.BurstEnd = 1, 0, nil, 0
+    AP.LastSelect, AP.RecoverUntil, AP.RecoverDir = -100, 0, nil
     AP.Status = "Auto Play: ready"
 end
 
@@ -961,37 +970,111 @@ local function APManual()
     return os.clock() < (AP.ManualUntil or 0)
 end
 
-local function APNearest(cam, gated)
-    local best, bd = nil, C.APRange
-    local needWall = gated and C.APWallMode ~= "OFF" and not C.WallShoot
-    for _, p in ipairs(Players:GetPlayers()) do
-        local t = ValidateTarget(p, cam, C.APFloorCheck, needWall)
-        if t and t.Distance < bd then bd, best = t.Distance, t end
-    end
-    return best
+local function APThreatAngle(t, root)
+    local d = root.Position - t.Root.Position
+    if d.Magnitude < 0.1 then return 180 end
+    return math.deg(math.acos(math.clamp(t.Root.CFrame.LookVector:Dot(d.Unit), -1, 1)))
 end
 
-local function APPickChase(cam)
-    local fresh = APNearest(cam, false)
-    local kept = AP.ChasePlayer and AP.ChasePlayer.Parent
-        and ValidateTarget(AP.ChasePlayer, cam, C.APFloorCheck, false)
-    if kept and fresh and fresh.Player ~= kept.Player then
-        if kept.Distance <= fresh.Distance + C.APSwitchMargin
-            and os.clock() - (AP.ChaseSince or 0) < C.APSwitchTime then
-            return kept
+local function APScore(t, root)
+    local score = 0
+    score = score + (1 - math.clamp(t.Distance / math.max(C.APRange, 1), 0, 1)) * 100
+    local hum = t.Character and t.Character:FindFirstChildOfClass("Humanoid")
+    if hum and hum.MaxHealth > 0 then
+        score = score + (1 - math.clamp(hum.Health / hum.MaxHealth, 0, 1)) * 45
+    end
+    if t.Visible then score = score + 65 end
+    if t.SameFloor then score = score + 40 end
+    score = score + (1 - math.clamp(APThreatAngle(t, root) / 180, 0, 1)) * 30
+    if AP.Target and AP.Target.Player == t.Player then score = score + C.APSwitchMargin end
+    return score
+end
+
+local function APValidate(p, cam)
+    return ValidateTarget(p, cam, C.APFloorCheck, C.APWallMode ~= "OFF" and not C.WallShoot)
+end
+
+local function APUpdateTarget(cam)
+    local now = os.clock()
+    if now - AP.LastSelect < 0.18 then return AP.Target end
+    AP.LastSelect = now
+    local _, root = APHumanoid()
+    if not root then return nil end
+    local keep
+    if AP.Target and AP.Target.Player and AP.Target.Player.Parent then
+        keep = APValidate(AP.Target.Player, cam)
+    end
+    local fresh, freshScore = nil, -math.huge
+    for _, p in ipairs(Players:GetPlayers()) do
+        local t = APValidate(p, cam)
+        if t and t.Distance <= C.APRange then
+            local s = APScore(t, root)
+            if s > freshScore then freshScore, fresh = s, t end
         end
-        AP.ChasePlayer, AP.ChaseSince = fresh.Player, os.clock()
+    end
+    if keep and fresh and fresh.Player ~= keep.Player then
+        local keepScore = APScore(keep, root)
+        local holding = now - (AP.ChaseSince or 0) < C.APSwitchTime
+        if keepScore + C.APSwitchMargin >= freshScore and holding then
+            AP.Target = keep
+            return keep
+        end
+        AP.ChaseSince, AP.Target, AP.ChasePlayer = now, fresh, fresh.Player
         return fresh
     end
     if fresh then
-        if AP.ChasePlayer ~= fresh.Player then
-            AP.ChasePlayer, AP.ChaseSince = fresh.Player, os.clock()
+        if not keep or keep.Player ~= fresh.Player then
+            AP.ChaseSince, AP.ChasePlayer = now, fresh.Player
         end
+        AP.Target = fresh
         return fresh
     end
-    if kept then return kept end
-    AP.ChasePlayer = nil
-    return nil
+    AP.Target = keep
+    return keep
+end
+
+local function APHasLOS(root, t)
+    if not t.Character then return true end
+    local org = root.Position + Vector3.new(0, 2, 0)
+    local dir = t.Part.Position - org
+    if dir.Magnitude < 1 then return true end
+    return Workspace:Raycast(org, dir, RayParams({LP.Character, t.Character})) == nil
+end
+
+local function APApproachPoint(t, root)
+    if not C.APPeek or not t.Part then return t.Root.Position end
+    local part = t.Part
+    local ex = {LP.Character, t.Character}
+    local best, bestDist = nil, math.huge
+    for i = 0, 7 do
+        local ang = math.rad(i * 45)
+        local off = Vector3.new(math.cos(ang), 0, math.sin(ang)) * C.APPeekDist
+        local cand = part.Position + off
+        local gh = Workspace:Raycast(cand + Vector3.new(0, 7, 0), Vector3.new(0, -16, 0), RayParams(ex))
+        if gh then
+            cand = gh.Position
+            local los = Workspace:Raycast(cand + Vector3.new(0, 2.5, 0), part.Position - cand, RayParams(ex))
+            if not los then
+                local d = (cand - root.Position).Magnitude
+                if d < bestDist then bestDist, best = d, cand end
+            end
+        end
+    end
+    return best or t.Root.Position
+end
+
+local function APFreeDir(root, from)
+    local ex = {LP.Character}
+    local best, bestScore = nil, -math.huge
+    for i = 0, 7 do
+        local ang = math.rad(i * 45 + 22.5)
+        local dir = Vector3.new(math.cos(ang), 0, math.sin(ang))
+        local hit = Workspace:Raycast(root.Position + Vector3.new(0, 2, 0), dir * 7, RayParams(ex))
+        local free = hit and (hit.Position - root.Position).Magnitude or 7
+        local s = free + (from and dir:Dot(from) or 0) * 3
+        if s > bestScore then bestScore, best = s, dir end
+    end
+    return best
 end
 
 local function APWanderPoint(root)
@@ -1046,17 +1129,55 @@ local function APShouldJump(root, hum)
     return true
 end
 
+local function APCombatMove(t, hum, root, cam)
+    local flat = Vector3.new(t.Root.Position.X - root.Position.X, 0, t.Root.Position.Z - root.Position.Z)
+    if flat.Magnitude < 0.1 then APStop(hum); return end
+    local dir = flat.Unit
+    local right = Vector3.new(-dir.Z, 0, dir.X)
+    local move = Vector3.zero
+    if t.Distance > C.APStopDistance + 5 then move = move + dir end
+    if t.Distance < C.APKiteDist then move = move - dir end
+    local hpRatio = hum.Health / math.max(hum.MaxHealth, 1)
+    if C.APRetreat and hpRatio * 100 <= C.APRetreatHP then move = move - dir * 1.4 end
+    if C.APStrafe then
+        local now = os.clock()
+        if now > (AP.StrafeFlip or 0) then
+            AP.StrafeDir = math.random() < 0.5 and -1 or 1
+            AP.StrafeFlip = now + 0.5 + math.random() * 1.1
+        end
+        local side = right * (AP.StrafeDir or 1)
+        local ex = {LP.Character, t.Character}
+        local hit = Workspace:Raycast(root.Position + Vector3.new(0, 2, 0), side * 4, RayParams(ex))
+        if hit then
+            AP.StrafeDir = -(AP.StrafeDir or 1)
+            AP.StrafeFlip = now + 0.8
+            side = right * AP.StrafeDir
+        end
+        move = move + side * 0.9
+    end
+    if move.Magnitude < 0.05 then APStop(hum); return end
+    hum:Move(move.Unit * math.min(hum.WalkSpeed, C.APStrafeSpeed + 6), false)
+    AP.Driving = true
+    if APShouldJump(root, hum) then APJump(hum) end
+end
+
 local function APWalk(t)
     local hum, root = APHumanoid()
     if not hum or not root or hum.Health <= 0 then return end
+    local now = os.clock()
+    if now < AP.RecoverUntil and AP.RecoverDir then
+        hum:Move(AP.RecoverDir * math.min(hum.WalkSpeed, 18), false)
+        if APShouldJump(root, hum) then APJump(hum) end
+        AP.Driving = true
+        return
+    end
     local dest
     if t then
-        if t.Distance <= C.APStopDistance then
-            if AP.Driving then APStop(hum); AP.Driving = false end
+        if t.Distance <= C.APStopDistance and APHasLOS(root, t) then
             AP.Walking = false
             return
         end
-        dest = t.Root.Position
+        dest = APHasLOS(root, t) and t.Root.Position or APApproachPoint(t, root)
     else
         if not AP.WanderPos or (root.Position - AP.WanderPos).Magnitude < 6
             or os.clock() - AP.LastWander > 8 then
@@ -1067,17 +1188,20 @@ local function APWalk(t)
     if not dest then APStop(hum); return end
     AP.Driving = true
 
-    if not AP.StuckPos or (root.Position - AP.StuckPos).Magnitude > 2 then
-        AP.StuckPos, AP.StuckSince = root.Position, os.clock()
-    elseif os.clock() - AP.StuckSince > 2.2 then
+    if not AP.StuckPos or (root.Position - AP.StuckPos).Magnitude > 2.5 then
+        AP.StuckPos, AP.StuckSince = root.Position, now
+    elseif now - AP.StuckSince > 1.8 then
+        AP.RecoverDir = APFreeDir(root, (dest - root.Position).Unit)
+        AP.RecoverUntil = now + 0.55
+        AP.StuckPos, AP.StuckSince = root.Position, now
+        AP.Path, AP.Index, AP.LastPath, AP.LastPathPos = nil, 1, -100, nil
         APJump(hum)
-        AP.StuckPos, AP.StuckSince = root.Position, os.clock()
     end
 
     local moved = AP.LastPathPos and (dest - AP.LastPathPos).Magnitude or 999
-    local needPath = os.clock() - AP.LastPath >= C.APRepath or not AP.Path or AP.Index > #AP.Path
-    if needPath and (moved > 6 or os.clock() - AP.LastPath >= math.max(C.APRepath, 1)) then
-        AP.LastPath, AP.LastPathPos = os.clock(), dest
+    local needPath = now - AP.LastPath >= C.APRepath or not AP.Path or AP.Index > #AP.Path
+    if needPath and (moved > 6 or now - AP.LastPath >= math.max(C.APRepath, 1)) then
+        AP.LastPath, AP.LastPathPos = now, dest
         APComputePath(root, dest)
     end
 
@@ -1095,28 +1219,73 @@ local function APWalk(t)
     hum:MoveTo(dest)
 end
 
-local function APAttack(cam, t)
+local function APAimPos(t, cam)
+    local pos = t.Part.Position + Vector3.new(0, C.AimOffset, 0)
+    if C.APLead > 0 then
+        local tt = (pos - cam.CFrame.Position).Magnitude / math.max(C.ProjectileSpeed, 1)
+        pos = pos + t.Root.AssemblyLinearVelocity * tt * C.APLead
+    end
+    return pos
+end
+
+local function APBurstReady(now)
+    local n = math.floor(C.APBurst)
+    if n <= 0 then return true end
+    if AP.BurstLeft == nil then AP.BurstLeft = n end
+    if AP.BurstLeft > 0 then return true end
+    if now - (AP.BurstEnd or 0) >= C.APBurstPause then
+        AP.BurstLeft = n
+        return true
+    end
+    return false
+end
+
+local function APAttack(cam, t, aimPos)
     if not C.APFire or not t then return end
     if t.Distance > C.APAttackRange then return end
     if C.APWallMode ~= "OFF" and not C.WallShoot and not t.Visible then return end
     if C.APFloorCheck and not t.SameFloor then return end
-    if os.clock() - AP.LastAttack < C.FireDelay/1000 then return end
+    local now = os.clock()
+    if now - AP.LastAttack < C.FireDelay/1000 then return end
     if S.FireBusy then return end
-    if AlignmentAngle(cam, t.Position) > C.AimAlignment and not C.FireSnap then return end
+    if not APBurstReady(now) then return end
+    if AlignmentAngle(cam, aimPos or t.Position) > C.AimAlignment and not C.FireSnap then return end
     if FireOnce(t) then
-        AP.LastAttack, AP.LastShot = os.clock(), os.clock()
+        AP.LastAttack, AP.LastShot = now, now
         S.FireCount = S.FireCount + 1
+        if C.APBurst > 0 then
+            AP.BurstLeft = math.max((AP.BurstLeft or 1) - 1, 0)
+            if AP.BurstLeft <= 0 then AP.BurstEnd = now end
+        end
     end
+end
+
+local function APAmmo(tool)
+    if not tool then return nil end
+    local a = tool:GetAttribute("Ammo") or tool:GetAttribute("AmmoCount") or tool:GetAttribute("Clip")
+    if type(a) == "number" then return a end
+    for _, n in ipairs({"Ammo","AmmoCount","Clip","AmmoValue"}) do
+        local v = tool:FindFirstChild(n)
+        if v and (v:IsA("IntValue") or v:IsA("NumberValue")) then return v.Value end
+    end
+    return nil
 end
 
 local function APReload()
     if not C.APReload then return end
     if S.FireBusy then return end
-    if os.clock() - AP.LastShot < 0.6 then return end
-    if os.clock() - AP.LastReload < C.APReloadInterval then return end
     local ch = LP.Character
-    if not ch or not ch:FindFirstChildOfClass("Tool") then return end
-    AP.LastReload = os.clock()
+    local tool = ch and ch:FindFirstChildOfClass("Tool")
+    if not tool then return end
+    local now = os.clock()
+    local ammo = APAmmo(tool)
+    if ammo ~= nil and ammo <= 1 then
+        if now - AP.LastReload < 0.4 then return end
+    else
+        if now - AP.LastShot < 0.6 then return end
+        if now - AP.LastReload < C.APReloadInterval then return end
+    end
+    AP.LastReload = now
     PressKey(Enum.KeyCode.R)
 end
 
@@ -1172,7 +1341,7 @@ local function APEquip()
             for _, kw in ipairs(WEAPON_WORDS) do
                 if n:find(kw, 1, true) then s = 6; break end
             end
-            if tool:FindFirstChild("Ammo") or tool:GetAttribute("Ammo") then s = s + 2 end
+            if APAmmo(tool) ~= nil or tool:FindFirstChild("Ammo") then s = s + 2 end
             if s > score then best, score = tool, s end
         end
     end
@@ -1257,37 +1426,38 @@ local function UpdateAutoPlay(cam)
     AP.PauseReason = hum.WalkSpeed <= 0.1 and "WalkSpeed 0" or ""
 
     local manual = C.APManualOverride and APManual()
-    local chase = APPickChase(cam)
-    local fireT
-    if chase then
-        fireT = ValidateTarget(chase.Player, cam, C.APFloorCheck,
-            C.APWallMode ~= "OFF" and not C.WallShoot)
-    end
-    AP.Target = fireT or chase
+    local t = APUpdateTarget(cam)
 
     if manual then
         if AP.Driving then APRelease(hum, root); AP.Driving = false end
-        AP.Status = "Auto Play: manual control"..(chase and (" | target "..chase.Player.Name) or "")
-    else
-        if fireT then
-            if C.APAim then BeginAim(cam, fireT.Position, false) end
-            APAttack(cam, fireT)
-            AP.Status = string.format("Firing: %s | %.0f studs | %s", fireT.Player.DisplayName,
-                fireT.Distance, fireT.Visible and "clear" or "wall")
-        elseif chase then
-            AP.Status = string.format("Behind wall: %s | %.0f studs | approaching",
-                chase.Player.DisplayName, chase.Distance)
-        else
-            AP.Status = (C.APMode == "COMBAT" and not C.APWanderFallback)
-                and "No target" or "No target, roaming"
-        end
-        if C.APWalk then
-            if C.APMode == "ROAM" then APWalk(nil)
-            elseif chase then APWalk(chase)
-            elseif C.APWanderFallback then APWalk(nil)
-            elseif AP.Driving then APStop(hum); AP.Driving = false end
+        AP.Status = "Auto Play: manual control"..(t and (" | target "..t.Player.Name) or "")
+        APPickup(root); APEquip(); APReload(); APAntiAFK()
+        return
+    end
+
+    if t then
+        local aimPos = APAimPos(t, cam)
+        if C.APAim then BeginAim(cam, aimPos, false) end
+        local dy = t.Root.Position.Y - root.Position.Y
+        if C.APJump and dy > 3.5 and dy < 16 and t.Distance < 32 then APJump(hum) end
+        APAttack(cam, t, aimPos)
+        if t.Visible and t.Distance <= C.APAttackRange then
+            if C.APCombatMove then APCombatMove(t, hum, root, cam) end
+            AP.Status = string.format("Firing: %s | %.0f studs | %s", t.Player.DisplayName,
+                t.Distance, t.Visible and "clear" or "wall")
+        elseif C.APWalk then
+            APWalk(t)
+            AP.Status = string.format("Pushing: %s | %.0f studs", t.Player.DisplayName, t.Distance)
         elseif AP.Driving then
             APStop(hum); AP.Driving = false
+        end
+    else
+        if C.APWalk and (C.APWanderFallback or C.APMode ~= "COMBAT") then
+            APWalk(nil)
+            AP.Status = "No target, roaming"
+        else
+            if AP.Driving then APStop(hum); AP.Driving = false end
+            AP.Status = "No target"
         end
     end
     APPickup(root)
@@ -2246,6 +2416,19 @@ Toggle(APT, "Roam when no target", "APWanderFallback")
 Toggle(APT, "Floor check", "APFloorCheck")
 Slider(APT, "Target switch margin", "APSwitchMargin", 0, 200, 0)
 Slider(APT, "Target hold time", "APSwitchTime", 0.2, 5, 2)
+Section(APT, "Combat Movement")
+Toggle(APT, "Strafe while shooting", "APStrafe")
+Toggle(APT, "Peek around walls", "APPeek")
+Toggle(APT, "Combat movement", "APCombatMove")
+Toggle(APT, "Retreat at low HP", "APRetreat")
+Slider(APT, "Strafe speed", "APStrafeSpeed", 0, 30, 0)
+Slider(APT, "Kite distance", "APKiteDist", 5, 60, 0)
+Slider(APT, "Retreat HP", "APRetreatHP", 5, 90, 0)
+Slider(APT, "Aim lead", "APLead", 0, 2, 2)
+Slider(APT, "Peek distance", "APPeekDist", 3, 25, 0)
+Section(APT, "Burst")
+Slider(APT, "Shots per burst (0 = auto)", "APBurst", 0, 10, 0)
+Slider(APT, "Burst pause", "APBurstPause", 0.05, 1.5, 2)
 Section(APT, "Distances")
 Slider(APT, "Scan range", "APRange", 20, 1000, 0)
 Slider(APT, "Attack range", "APAttackRange", 5, 250, 0)
@@ -2254,7 +2437,7 @@ Slider(APT, "Repath interval", "APRepath", 0.1, 2, 2)
 Slider(APT, "Reload interval", "APReloadInterval", 0.5, 10, 2)
 Slider(APT, "Pickup range", "APPickupRange", 5, 80, 0)
 local apInfo = Info(APT, 130)
-apInfo.Text = "Wall check: HARD = does not fire at a target below the ratio threshold, scan settings live in the Wall tab. SOFT = a single clear point is enough. OFF = ignores it entirely. With manual control on, the AI backs off the moment you press WASD and resumes 1.2s after you let go."
+apInfo.Text = "Targets are scored on distance, low HP, visibility, same floor and how much they are aiming at you, so it picks the real threat instead of the nearest one. Combat movement strafes and keeps a distance band; peek walks to the closest point with line of sight instead of hugging the wall. Wall check: HARD = no fire below the ratio threshold, SOFT = one clear point is enough, OFF = ignores it. Manual control backs the AI off the moment you press WASD and resumes 1.2s after release."
 apInfo.TextColor3 = COLORS.Muted
 UI.APStatus = Info(APT, 46)
 UI.APStatus.Text = "Auto Play: OFF"
@@ -2267,7 +2450,7 @@ Button(APT, "TEST / DIAGNOSE", function()
     local cam = Workspace.CurrentCamera
     local hum, root = APHumanoid()
     local ch = LP.Character
-    local chase = cam and APNearest(cam, false)
+    local chase = cam and APUpdateTarget(cam)
     local fireT = (chase and cam) and ValidateTarget(chase.Player, cam, C.APFloorCheck,
         C.APWallMode ~= "OFF" and not C.WallShoot)
     local near, dists = 0, {}
