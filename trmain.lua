@@ -1,8 +1,7 @@
+local src = [==[
 -- UNIVERSAL EA V20 — WALL SHOOT + AUTO PLAY + AI LEARNING
 -- RightShift menü | Insert gizle | Sol tık aim / ESP kilidi
-local src = [==[
-local ok, r = pcall(fn)
-if not ok then warn("RUNTIME HATASI: "..tostring(r)) end
+
 local Players     = game:GetService("Players")
 local RunService  = game:GetService("RunService")
 local UIS         = game:GetService("UserInputService")
@@ -3532,7 +3531,6 @@ end)
 print("== UNIVERSAL EA V20 ==")
 print("Executor: "..tostring(CAPS.executor).." | hook="..tostring(CAPS.hookmm)
     .." kurulu="..tostring(S.GodmodeHooked).." raknet="..tostring(CAPS.raknet))
-
 for k, v in pairs(LOCKED) do print("  KİLİTLİ "..k.." -> "..v) end
 print("RightShift: menü | Insert: gizle")
 local fn, err = loadstring(src, "UEA")
