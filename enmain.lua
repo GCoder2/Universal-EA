@@ -46,7 +46,7 @@ local ENV = (getgenv and getgenv()) or _G
 local RENDER_ID = "UEA20_Render"
 local AIM_ID    = "UEA20_Aim"
 
-local function API(name)
+function API(name)
     local ok, fn = pcall(function() return ENV[name] end)
     if ok and type(fn) == "function" then return fn end
     ok, fn = pcall(function() return _G[name] end)
@@ -54,7 +54,7 @@ local function API(name)
     return nil
 end
 
-local function NC(fn)
+function NC(fn)
     local w = API("newcclosure")
     if w then local ok, r = pcall(w, fn); if ok then return r end end
     return fn
@@ -67,7 +67,7 @@ end
 pcall(function() RunService:UnbindFromRenderStep(RENDER_ID) end)
 pcall(function() RunService:UnbindFromRenderStep(AIM_ID) end)
 
-local function WipeOldGUIs()
+function WipeOldGUIs()
     for _, parent in ipairs({PG, game:GetService("CoreGui")}) do
         for _, ch in ipairs(parent:GetChildren()) do
             if ch:IsA("ScreenGui") and (ch.Name:match("^UniversalEA") or ch.Name:match("^UEA_")) then
@@ -227,21 +227,21 @@ local GP = {Connected=false, UserInput=nil, Firing=false, MenuIndex=1,
 
 -- ============================ HELPERS ============================
 
-local function On(sig, fn)
+function On(sig, fn)
     local c = sig:Connect(fn); table.insert(S.Connections, c); return c
 end
 
-local function New(cls, props, parent)
+function New(cls, props, parent)
     local o = Instance.new(cls)
     for k, v in pairs(props or {}) do o[k] = v end
     o.Parent = parent
     return o
 end
 
-local function Corner(p, r) return New("UICorner", {CornerRadius=UDim.new(0, r or 7)}, p) end
-local function Stroke(p, c, t) return New("UIStroke", {Color=c or COLORS.Accent, Thickness=t or 1}, p) end
+function Corner(p, r) return New("UICorner", {CornerRadius=UDim.new(0, r or 7)}, p) end
+function Stroke(p, c, t) return New("UIStroke", {Color=c or COLORS.Accent, Thickness=t or 1}, p) end
 
-local function Probe()
+function Probe()
     CAPS.fileapi    = API("writefile") and API("readfile") and API("isfile") and true or false
     CAPS.folders    = API("makefolder") and API("isfolder") and true or false
     CAPS.gethui     = (API("gethui") or API("get_hidden_gui")) and true or false
@@ -261,7 +261,7 @@ local function Probe()
     if id then local ok, n = pcall(id); if ok and type(n) == "string" then CAPS.executor = n end end
 end
 
-local function LockTab(name, reason)
+function LockTab(name, reason)
     if LOCKED[name] then return end
     LOCKED[name] = reason
     local b = UI.TabButtons[name]
@@ -280,7 +280,7 @@ local function LockTab(name, reason)
     end
 end
 
-local function RakFn(slot)
+function RakFn(slot)
     if not S.RakNetLib then return nil end
     for _, n in ipairs(RAK_KEYS[slot] or {}) do
         local ok, f = pcall(rawget, S.RakNetLib, n)
@@ -289,7 +289,7 @@ local function RakFn(slot)
     return nil
 end
 
-local function ProbeRakNet()
+function ProbeRakNet()
     if CAPS.raknet then return end
     for _, env in ipairs({ENV, _G}) do
         if type(env) == "table" then
@@ -322,7 +322,7 @@ end
 
 -- ============================ TEAM ============================
 
-local function TeamIdentity(p)
+function TeamIdentity(p)
     if p.Team then return "N:"..p.Team.Name end
     local ls = p:FindFirstChild("leaderstats")
     if ls then
@@ -342,7 +342,7 @@ local function TeamIdentity(p)
     return nil
 end
 
-local function CachedTeam(p)
+function CachedTeam(p)
     local now = os.clock()
     local c = S.TeamCache[p]
     if c and now - c.Time < 1 then return c.Value end
@@ -351,7 +351,7 @@ local function CachedTeam(p)
     return v
 end
 
-local function ResolveTeamMode()
+function ResolveTeamMode()
     if C.TeamMode == "OFF" then return "OFF" end
     if C.TeamMode == "STRICT" then return "STRICT" end
     local now = os.clock()
@@ -374,7 +374,7 @@ local function ResolveTeamMode()
     return mode
 end
 
-local function IsEnemy(p)
+function IsEnemy(p)
     if p == LP then return false end
     if not C.TeamCheck then return true end
     if ResolveTeamMode() == "OFF" then return true end
@@ -385,17 +385,17 @@ end
 
 -- ============================ DATA ============================
 
-local function GetLocalHumanoid()
+function GetLocalHumanoid()
     local ch = LP.Character
     return ch and ch:FindFirstChildOfClass("Humanoid")
 end
 
-local function MyRoot()
+function MyRoot()
     local ch = LP.Character
     return ch and (ch:FindFirstChild("HumanoidRootPart") or ch.PrimaryPart)
 end
 
-local function GetData(p)
+function GetData(p)
     local ch = p.Character
     if not ch then return nil end
     local hum = ch:FindFirstChildOfClass("Humanoid")
@@ -411,7 +411,7 @@ local function GetData(p)
     return ch, hum, root
 end
 
-local function GetAimPart(ch, root)
+function GetAimPart(ch, root)
     local w = ch:FindFirstChild(C.AimPart)
     if w and w:IsA("BasePart") then return w end
     for _, n in ipairs(AIM_FALLBACK) do
@@ -423,7 +423,7 @@ end
 
 -- ============================ RAYCAST ============================
 
-local function RayParams(ex)
+function RayParams(ex)
     local p = RaycastParams.new()
     p.FilterType = Enum.RaycastFilterType.Exclude
     p.FilterDescendantsInstances = ex
@@ -431,7 +431,7 @@ local function RayParams(ex)
     return p
 end
 
-local function CameraExcludes(cam)
+function CameraExcludes(cam)
     local now = os.clock()
     if now - S.ExcludeCache.Time < 0.5 then return S.ExcludeCache.List end
     local list = {cam}
@@ -449,7 +449,7 @@ local function CameraExcludes(cam)
     return list
 end
 
-local function CastRay(org, dir, params)
+function CastRay(org, dir, params)
     if CAPS.spherecast and C.WallSpherecast then
         local ok, r = pcall(Workspace.Spherecast, Workspace, org, 0.4, dir, params)
         if ok then return r end
@@ -461,12 +461,12 @@ end
 
 local EMPTY_WALL = {Blocked=false, Material="None", Thickness=0, Known=true, Cost=1}
 
-local function WallCost(inst)
+function WallCost(inst)
     if not C.WallMaterialCost then return 1 end
     return MAT_COST[inst.Material.Name] or 1.2
 end
 
-local function AnalyzeWall(ch, cam, pos)
+function AnalyzeWall(ch, cam, pos)
     local org = cam.CFrame.Position
     local dir = pos - org
     if dir.Magnitude < 0.05 then return EMPTY_WALL end
@@ -512,7 +512,7 @@ local function AnalyzeWall(ch, cam, pos)
         Cost=WallCost(inst)}
 end
 
-local function BuildSamples(ch, aimPart)
+function BuildSamples(ch, aimPart)
     local parts, seen = {}, {}
     local function add(p)
         if p and p:IsA("BasePart") and not seen[p] then
@@ -538,7 +538,7 @@ local function BuildSamples(ch, aimPart)
     return list
 end
 
-local function WallScan(p, ch, aimPart, cam)
+function WallScan(p, ch, aimPart, cam)
     local now = os.clock()
     local c = S.WallCache[p]
     if c and c.Part == aimPart and now - c.Time < 0.12 then return c.Data end
@@ -564,19 +564,19 @@ local function WallScan(p, ch, aimPart, cam)
     return data
 end
 
-local function IsVisible(p, ch, part, cam)
+function IsVisible(p, ch, part, cam)
     if C.APWallMode == "OFF" then return true end
     local d = WallScan(p, ch, part, cam)
     if C.APWallMode == "HARD" then return not d.Blocked end
     return d.Ratio > 0
 end
 
-local function WallColor(i)
+function WallColor(i)
     if not i.Blocked then return COLORS.Green end
     if i.Known and (i.Thickness or 0) * (i.Cost or 1) <= C.PenetrationLimit then return COLORS.Yellow end
     return COLORS.Red
 end
-local function WallText(i)
+function WallText(i)
     if not i.Blocked then return string.format("CLEAR %d/%d", i.Clear or 0, i.Total or 0) end
     local t = string.format("BLOCKED %d/%d", (i.Total or 0) - (i.Clear or 0), i.Total or 0)
     if C.WallMaterial then t = t.." | "..i.Material.." x"..string.format("%.1f", i.Cost or 1) end
@@ -586,11 +586,11 @@ end
 
 -- ============================ WALL SHOOT ============================
 
-local function Dot3(a, b)
+function Dot3(a, b)
     return a.X*b.X + a.Y*b.Y + a.Z*b.Z
 end
 
-local function BestWallTarget()
+function BestWallTarget()
     local p = S.LockedPlayer
     if p and p.Parent then return p end
     local cam = Workspace.CurrentCamera
@@ -616,7 +616,7 @@ local function BestWallTarget()
     return best
 end
 
-local function WallTargetPos()
+function WallTargetPos()
     local p = BestWallTarget()
     if not p then return nil end
     local ch = p.Character
@@ -626,7 +626,7 @@ local function WallTargetPos()
     return part.Position + Vector3.new(0, C.AimOffset, 0)
 end
 
-local function WallPass(org, dir, params)
+function WallPass(org, dir, params)
     if typeof(org) ~= "Vector3" or typeof(dir) ~= "Vector3" then return nil end
     if dir.Magnitude < 1 then return nil end
     local cam = Workspace.CurrentCamera
@@ -688,7 +688,7 @@ local function WallPass(org, dir, params)
     return nil
 end
 
-local function RewriteArgs(...)
+function RewriteArgs(...)
     local p = BestWallTarget()
     if not p then return ... end
     local ch = p.Character
@@ -730,7 +730,7 @@ end
 
 -- ============================ FLOOR ============================
 
-local function FloorInfo(p, ch, root)
+function FloorInfo(p, ch, root)
     local now = os.clock()
     local c = S.FloorCache[p]
     if c and c.Char == ch and now - c.Time < 0.25 then return c.Info end
@@ -742,12 +742,12 @@ local function FloorInfo(p, ch, root)
     return info
 end
 
-local function VerticalAngle(a, b)
+function VerticalAngle(a, b)
     local d = b - a
     return math.deg(math.atan2(math.abs(d.Y), math.max(Vector3.new(d.X,0,d.Z).Magnitude, 0.001)))
 end
 
-local function FloorCheck(p, ch, root)
+function FloorCheck(p, ch, root)
     local mc, mr = LP.Character, MyRoot()
     if not mc or not mr then return false, 999, false end
     local mf, tf = FloorInfo(LP, mc, mr), FloorInfo(p, ch, root)
@@ -761,7 +761,7 @@ local function FloorCheck(p, ch, root)
     return ok, diff, slope
 end
 
-local function HorizontalAngle(cam, pos)
+function HorizontalAngle(cam, pos)
     local look = cam.CFrame.LookVector
     local d = pos - cam.CFrame.Position
     local f, t = Vector3.new(look.X,0,look.Z), Vector3.new(d.X,0,d.Z)
@@ -769,7 +769,7 @@ local function HorizontalAngle(cam, pos)
     return math.deg(math.acos(math.clamp(f.Unit:Dot(t.Unit), -1, 1)))
 end
 
-local function Predict(part, root, cam)
+function Predict(part, root, cam)
     local pos = part.Position + Vector3.new(0, C.AimOffset, 0)
     if not C.Prediction then return pos end
     local tt = (pos - cam.CFrame.Position).Magnitude / math.max(C.ProjectileSpeed, 1)
@@ -779,14 +779,14 @@ end
 
 -- ============================ TARGETING ============================
 
-local function EnemyFacing(t, mr)
+function EnemyFacing(t, mr)
     if not mr then return 180 end
     local d = mr.Position - t.Root.Position
     if d.Magnitude < 0.1 then return 180 end
     return math.deg(math.acos(math.clamp(t.Root.CFrame.LookVector:Dot(d.Unit), -1, 1)))
 end
 
-local function BestVisiblePart(ch, root, cam)
+function BestVisiblePart(ch, root, cam)
     if not C.AutoAimPart then return GetAimPart(ch, root) end
     local ex = CameraExcludes(cam)
     for _, n in ipairs(AIM_STACK) do
@@ -798,7 +798,7 @@ local function BestVisiblePart(ch, root, cam)
     return GetAimPart(ch, root)
 end
 
-local function ValidateTarget(p, cam, needFloor, needWall)
+function ValidateTarget(p, cam, needFloor, needWall)
     if not IsEnemy(p) then return nil end
     local ch, hum, root = GetData(p)
     if not ch then return nil end
@@ -813,7 +813,7 @@ local function ValidateTarget(p, cam, needFloor, needWall)
         FloorDifference=fDiff, SameFloor=fOk, Slope=slope, Visible=vis}
 end
 
-local function FindTarget(cam, forFire)
+function FindTarget(cam, forFire)
     local center = cam.ViewportSize / 2
     local mr = MyRoot()
     local best, bestScore = nil, math.huge
@@ -853,7 +853,7 @@ local function FindTarget(cam, forFire)
     return best
 end
 
-local function FindRearThreat(cam)
+function FindRearThreat(cam)
     local best, near = nil, C.RearDistance
     for _, p in ipairs(Players:GetPlayers()) do
         local t = ValidateTarget(p, cam, true, not C.WallShoot)
@@ -867,28 +867,28 @@ end
 
 -- ============================ CAMERA ============================
 
-local function SnapCamera(cam, pos) cam.CFrame = CFrame.lookAt(cam.CFrame.Position, pos) end
+function SnapCamera(cam, pos) cam.CFrame = CFrame.lookAt(cam.CFrame.Position, pos) end
 
-local function AlignmentAngle(cam, pos)
+function AlignmentAngle(cam, pos)
     local d = pos - cam.CFrame.Position
     if d.Magnitude < 0.01 then return 180 end
     return math.deg(math.acos(math.clamp(cam.CFrame.LookVector:Dot(d.Unit), -1, 1)))
 end
 
-local function Humanized(pos)
+function Humanized(pos)
     if C.Humanize <= 0 then return pos end
     local j = C.Humanize * 0.35
     return pos + Vector3.new((math.random()*2-1)*j, (math.random()*2-1)*j, (math.random()*2-1)*j)
 end
 
-local function BeginAim(cam, pos, instant)
+function BeginAim(cam, pos, instant)
     if (not C.Aimbot and not C.AutoPlay) or not pos then return end
     local target = Humanized(pos)
     if instant or C.Smoothness <= 0.001 then SnapCamera(cam, target); S.PendingAim = nil
     else S.PendingAim = target end
 end
 
-local function UpdateAim(cam)
+function UpdateAim(cam)
     if not S.PendingAim then return end
     if not C.Aimbot and not C.AutoPlay then S.PendingAim = nil; return end
     local cur = cam.CFrame
@@ -900,13 +900,13 @@ end
 
 -- ============================ LOCK ============================
 
-local function ESPRect(p)
+function ESPRect(p)
     local d = S.Visuals[p]
     if not d or not d.Folder.Visible or not d.Box.Visible then return nil end
     return d.Box.AbsolutePosition, d.Box.AbsoluteSize
 end
 
-local function HitTest(pos)
+function HitTest(pos)
     local pad = C.LockBoxPadding
     for p in pairs(S.Visuals) do
         local bp, bs = ESPRect(p)
@@ -918,10 +918,10 @@ local function HitTest(pos)
     return nil
 end
 
-local function ClearLock(r) S.LockedPlayer, S.LockLostReason = nil, r or "" end
-local function SetLock(p) S.LockedPlayer, S.LockLostReason = p, "" end
+function ClearLock(r) S.LockedPlayer, S.LockLostReason = nil, r or "" end
+function SetLock(p) S.LockedPlayer, S.LockLostReason = p, "" end
 
-local function ValidateLock(cam)
+function ValidateLock(cam)
     if not S.LockedPlayer then return nil end
     if not S.LockedPlayer.Parent then ClearLock("Player left"); return nil end
     local t = ValidateTarget(S.LockedPlayer, cam, false, C.VisibleCheck and not C.WallShoot)
@@ -929,9 +929,9 @@ local function ValidateLock(cam)
     return t
 end
 
-local function LockViaCamera(cam, t) BeginAim(cam, t.Position, C.Smoothness <= 0.001) end
+function LockViaCamera(cam, t) BeginAim(cam, t.Position, C.Smoothness <= 0.001) end
 
-local function LockViaMouse(cam, t)
+function LockViaMouse(cam, t)
     local rel = API("mousemoverel")
     if not rel then return end
     local vp = cam.ViewportSize
@@ -943,7 +943,7 @@ local function LockViaMouse(cam, t)
     pcall(rel, math.floor(d.X*C.MouseSensitivity*f), math.floor(d.Y*C.MouseSensitivity*f))
 end
 
-local function UpdateLock(cam)
+function UpdateLock(cam)
     if not C.Aimbot or not C.ESPClickLock then return end
     if C.AutoPlay then return end
     local t = ValidateLock(cam)
@@ -958,7 +958,7 @@ end
 
 -- ============================ FIRE ============================
 
-local function EquippedTool()
+function EquippedTool()
     local ch = LP.Character
     local t = ch and ch:FindFirstChildOfClass("Tool")
     if t then return t end
@@ -966,7 +966,7 @@ local function EquippedTool()
     return bp and bp:FindFirstChildOfClass("Tool")
 end
 
-local function FireOnce(target)
+function FireOnce(target)
     if S.FireBusy or not S.Running then return false end
     local cam = Workspace.CurrentCamera
     local restore
@@ -999,7 +999,7 @@ local function FireOnce(target)
     back(); return ok
 end
 
-local function FireGates(cam, target)
+function FireGates(cam, target)
     if not target then return false, "No target" end
     if target.Distance > C.AutoFireRange then return false, "Out of range" end
     if C.AutoFireWallCheck and not C.WallShoot and not target.Visible then return false, "Wall" end
@@ -1011,7 +1011,7 @@ local function FireGates(cam, target)
     return true
 end
 
-local function UpdateAutoFire(cam)
+function UpdateAutoFire(cam)
     if C.AutoPlay then return end
     if not C.AutoFire then S.FireStatus = "Auto Fire: OFF"; return end
     if not C.Aimbot then S.FireStatus = "Auto Fire: Aimbot off"; return end
@@ -1028,7 +1028,7 @@ local function UpdateAutoFire(cam)
     end
 end
 
-local function UpdateTrigger(cam)
+function UpdateTrigger(cam)
     if not C.TriggerBot or C.AutoPlay or C.AutoFire then return end
     if (UI.Menu and UI.Menu.Visible) or UIS:GetFocusedTextBox() then return end
     local mpos = UIS.GetMouseLocation and UIS:GetMouseLocation()
@@ -1069,7 +1069,7 @@ local LEARN_EMPTY = {
     Dist = {}, Weapon = {}, Wall = {}, Burst = {}, Peek = {}, Enemy = {},
 }
 
-local function DeepCopy(v)
+function DeepCopy(v)
     if type(v) ~= "table" then return v end
     local o = {}
     for k, x in pairs(v) do o[k] = DeepCopy(x) end
@@ -1078,38 +1078,38 @@ end
 
 S.Learn = DeepCopy(LEARN_EMPTY)
 
-local function LearnKey()
+function LearnKey()
     local ok, id = pcall(function() return game.PlaceId end)
     return tostring(ok and id or 0)
 end
 
-local function LBucket(tbl, key)
+function LBucket(tbl, key)
     if not key then return nil end
     local b = tbl[key]
     if not b then b = {ok=0, fail=0}; tbl[key] = b end
     return b
 end
 
-local function LRate(b)
+function LRate(b)
     if not b then return 0.5 end
     local s, f = b.ok or 0, b.fail or 0
     if s + f < 3 then return 0.5 end
     return (s + 1) / (s + f + 2)
 end
 
-local function LBonus(b)
+function LBonus(b)
     if not b or not C.AILearn then return 0 end
     local r = LRate(b)
     if r == 0.5 then return 0 end
     return (r - 0.5) * 2 * C.AILearnStrength * 30
 end
 
-local function LBin(d)
+function LBin(d)
     return tostring(math.clamp(math.floor(d / 10) * 10, 0, 200))
 end
 
 local WCache = {T=-100, V=nil}
-local function LWeapon()
+function LWeapon()
     local now = os.clock()
     if now - WCache.T < 0.5 then return WCache.V end
     WCache.T = now
@@ -1125,7 +1125,7 @@ local function LWeapon()
     return v
 end
 
-local function LWatch(t)
+function LWatch(t)
     if not C.AILearn or not t then return end
     local hum = t.Character and t.Character:FindFirstChildOfClass("Humanoid")
     if not hum then return end
@@ -1138,7 +1138,7 @@ local function LWatch(t)
         Wall=C.APWallMode, Fired=0}
 end
 
-local function LAttempt(t)
+function LAttempt(t)
     if not C.AILearn or not t then return end
     LWatch(t)
     local w = AP.Watch
@@ -1148,7 +1148,7 @@ local function LAttempt(t)
     S.LearnDirty = true
 end
 
-local function LCredit(hit, kill)
+function LCredit(hit, kill)
     local w = AP.Watch
     if not w then return end
     local g = S.Learn.Global
@@ -1171,7 +1171,7 @@ local function LCredit(hit, kill)
     S.LearnDirty = true
 end
 
-local function LTrack(t)
+function LTrack(t)
     if not C.AILearn then return end
     local w = AP.Watch
     if not w then return end
@@ -1198,7 +1198,7 @@ local function LTrack(t)
     AP.Watch = nil
 end
 
-local function LDeath()
+function LDeath()
     if not C.AILearn then return end
     S.Learn.Global.Deaths = S.Learn.Global.Deaths + 1
     local w = AP.Watch
@@ -1212,12 +1212,12 @@ local function LDeath()
     S.LearnDirty = true
 end
 
-local function LPeekStart()
+function LPeekStart()
     if not C.AILearn or AP.PeekStart then return end
     AP.PeekStart = os.clock()
 end
 
-local function LPeekEnd(ok)
+function LPeekEnd(ok)
     if not AP.PeekStart then return end
     local b = LBucket(S.Learn.Peek, "peek")
     if b then b[ok and "ok" or "fail"] = (b[ok and "ok" or "fail"] or 0) + 1 end
@@ -1225,7 +1225,7 @@ local function LPeekEnd(ok)
     S.LearnDirty = true
 end
 
-local function LearnTrim()
+function LearnTrim()
     local n = 0
     for _ in pairs(S.Learn.Enemy) do n = n + 1 end
     if n <= 150 then return end
@@ -1237,7 +1237,7 @@ local function LearnTrim()
     for i = 1, math.min(50, #list) do S.Learn.Enemy[list[i].K] = nil end
 end
 
-local function LearnSanitize(d)
+function LearnSanitize(d)
     if type(d) ~= "table" or tonumber(d.Version or 0) ~= LEARN_VER then return false end
     local out = DeepCopy(LEARN_EMPTY)
     out.PlaceId = tonumber(d.PlaceId) or 0
@@ -1265,7 +1265,7 @@ local function LearnSanitize(d)
     return true, out
 end
 
-local function LearnMerge(dst, src)
+function LearnMerge(dst, src)
     for k in pairs(dst.Global) do dst.Global[k] = dst.Global[k] + (src.Global[k] or 0) end
     local names = {"Dist","Weapon","Wall","Burst","Peek","Enemy"}
     for _, name in ipairs(names) do
@@ -1278,7 +1278,7 @@ local function LearnMerge(dst, src)
     LearnTrim()
 end
 
-local function LearnSave()
+function LearnSave()
     if not CAPS.fileapi then return false, LSTR.NoApi end
     pcall(function() API("makefolder")("UniversalEA"); API("makefolder")(AI_DIR) end)
     LearnTrim()
@@ -1292,7 +1292,7 @@ local function LearnSave()
     return false, tostring(err)
 end
 
-local function LearnLoad()
+function LearnLoad()
     if not CAPS.fileapi then return false, LSTR.NoApi end
     local path = AI_DIR.."/"..LearnKey()..".json"
     local ok, ex = pcall(function() return API("isfile")(path) end)
@@ -1308,13 +1308,13 @@ local function LearnLoad()
     return true, LSTR.Loaded
 end
 
-local function B64(s, enc)
+function B64(s, enc)
     local fn = API(enc and "base64_encode" or "base64_decode")
     if fn then local ok, r = pcall(fn, s); if ok and type(r) == "string" then return r end end
     return s
 end
 
-local function LearnExport()
+function LearnExport()
     local payload = DeepCopy(S.Learn)
     payload.PlaceId = tonumber(game.PlaceId) or 0
     payload.GameName = tostring(game.Name)
@@ -1323,7 +1323,7 @@ local function LearnExport()
     return B64(json, true)
 end
 
-local function LearnImport(text)
+function LearnImport(text)
     if type(text) ~= "string" or #text < 10 then return false, LSTR.Empty end
     local dok, data = pcall(function() return HttpService:JSONDecode(B64(text, false)) end)
     if not dok then return false, LSTR.Invalid end
@@ -1334,7 +1334,7 @@ local function LearnImport(text)
     return true, LSTR.Merged
 end
 
-local function LearnReset()
+function LearnReset()
     S.Learn = DeepCopy(LEARN_EMPTY)
     AP.Watch, AP.PeekStart = nil, nil
     S.LearnDirty = true
@@ -1342,21 +1342,21 @@ end
 
 -- ============================ AUTO PLAY ============================
 
-local function APHumanoid()
+function APHumanoid()
     local ch = LP.Character
     if not ch then return nil, nil end
     return ch:FindFirstChildOfClass("Humanoid"), ch:FindFirstChild("HumanoidRootPart") or ch.PrimaryPart
 end
 
-local function APStop(hum)
+function APStop(hum)
     if hum then pcall(function() hum:Move(Vector3.zero, false) end) end
 end
 
-local function APRelease(hum, root)
+function APRelease(hum, root)
     if hum and root then pcall(function() hum:MoveTo(root.Position) end) end
 end
 
-local function APReset()
+function APReset()
     AP.Target, AP.Path, AP.Index, AP.WanderPos = nil, nil, 1, nil
     AP.StuckPos, AP.StuckSince, AP.LastPathPos = nil, 0, nil
     AP.PathBusy, AP.PauseReason, AP.Walking, AP.ChasePlayer = false, "", false, nil
@@ -1366,7 +1366,7 @@ local function APReset()
     AP.Status = "Auto Play: ready"
 end
 
-local function PressKey(kc)
+function PressKey(kc)
     if not VIM then return false end
     return pcall(function()
         VIM:SendKeyEvent(true, kc, false, game)
@@ -1375,17 +1375,17 @@ local function PressKey(kc)
     end)
 end
 
-local function APManual()
+function APManual()
     return os.clock() < (AP.ManualUntil or 0)
 end
 
-local function APThreatAngle(t, root)
+function APThreatAngle(t, root)
     local d = root.Position - t.Root.Position
     if d.Magnitude < 0.1 then return 180 end
     return math.deg(math.acos(math.clamp(t.Root.CFrame.LookVector:Dot(d.Unit), -1, 1)))
 end
 
-local function APScore(t, root)
+function APScore(t, root)
     local score = 0
     score = score + (1 - math.clamp(t.Distance / math.max(C.APRange, 1), 0, 1)) * 100
     local hum = t.Character and t.Character:FindFirstChildOfClass("Humanoid")
@@ -1405,11 +1405,11 @@ local function APScore(t, root)
     return score
 end
 
-local function APValidate(p, cam)
+function APValidate(p, cam)
     return ValidateTarget(p, cam, C.APFloorCheck, C.APWallMode ~= "OFF" and not C.WallShoot)
 end
 
-local function APUpdateTarget(cam)
+function APUpdateTarget(cam)
     local now = os.clock()
     if now - AP.LastSelect < 0.18 then return AP.Target end
     AP.LastSelect = now
@@ -1448,7 +1448,7 @@ local function APUpdateTarget(cam)
     return keep
 end
 
-local function APHasLOS(root, t)
+function APHasLOS(root, t)
     if not t.Character then return true end
     local org = root.Position + Vector3.new(0, 2, 0)
     local dir = t.Part.Position - org
@@ -1456,7 +1456,7 @@ local function APHasLOS(root, t)
     return Workspace:Raycast(org, dir, RayParams({LP.Character, t.Character})) == nil
 end
 
-local function APApproachPoint(t, root)
+function APApproachPoint(t, root)
     if not C.APPeek or not t.Part then return t.Root.Position end
     local part = t.Part
     local ex = {LP.Character, t.Character}
@@ -1478,7 +1478,7 @@ local function APApproachPoint(t, root)
     return best or t.Root.Position
 end
 
-local function APFreeDir(root, from)
+function APFreeDir(root, from)
     local ex = {LP.Character}
     local best, bestScore = nil, -math.huge
     for i = 0, 7 do
@@ -1492,7 +1492,7 @@ local function APFreeDir(root, from)
     return best
 end
 
-local function APWanderPoint(root)
+function APWanderPoint(root)
     local a = math.random() * math.pi * 2
     local r = 15 + math.random() * 25
     local off = Vector3.new(math.cos(a)*r, 0, math.sin(a)*r)
@@ -1501,7 +1501,7 @@ local function APWanderPoint(root)
     return root.Position + off
 end
 
-local function APComputePath(root, dest)
+function APComputePath(root, dest)
     if AP.PathBusy then return end
     AP.PathBusy = true
     local org = root.Position
@@ -1522,13 +1522,13 @@ local function APComputePath(root, dest)
     end)
 end
 
-local function APJump(hum)
+function APJump(hum)
     if os.clock() - (AP.LastJump or -100) < 0.6 then return end
     AP.LastJump = os.clock()
     hum.Jump = true
 end
 
-local function APShouldJump(root, hum)
+function APShouldJump(root, hum)
     if not C.APJump then return false end
     local dir = hum.MoveDirection
     if dir.Magnitude < 0.1 then return false end
@@ -1544,7 +1544,7 @@ local function APShouldJump(root, hum)
     return true
 end
 
-local function APDodge(root, hum)
+function APDodge(root, hum)
     if not C.APDodge then return false end
     if os.clock() - AP.LastDodge < 0.35 then return false end
     local ok, parts = pcall(function()
@@ -1568,7 +1568,7 @@ local function APDodge(root, hum)
     return false
 end
 
-local function APCombatMove(t, hum, root, cam)
+function APCombatMove(t, hum, root, cam)
     if APDodge(root, hum) then return end
     local flat = Vector3.new(t.Root.Position.X - root.Position.X, 0, t.Root.Position.Z - root.Position.Z)
     if flat.Magnitude < 0.1 then APStop(hum); return end
@@ -1622,7 +1622,7 @@ local function APCombatMove(t, hum, root, cam)
     if APShouldJump(root, hum) then APJump(hum) end
 end
 
-local function APWalk(t)
+function APWalk(t)
     local hum, root = APHumanoid()
     if not hum or not root or hum.Health <= 0 then return end
     local now = os.clock()
@@ -1687,7 +1687,7 @@ local function APWalk(t)
     hum:MoveTo(dest)
 end
 
-local function APAimPos(t, cam)
+function APAimPos(t, cam)
     local pos = t.Part.Position + Vector3.new(0, C.AimOffset, 0)
     if C.APLead > 0 then
         local tt = (pos - cam.CFrame.Position).Magnitude / math.max(C.ProjectileSpeed, 1)
@@ -1696,7 +1696,7 @@ local function APAimPos(t, cam)
     return pos
 end
 
-local function APBurstReady(now)
+function APBurstReady(now)
     local n = math.floor(C.APBurst)
     if n <= 0 then return true end
     if AP.BurstLeft == nil then AP.BurstLeft = n end
@@ -1708,7 +1708,7 @@ local function APBurstReady(now)
     return false
 end
 
-local function APAttack(cam, t, aimPos)
+function APAttack(cam, t, aimPos)
     if not C.APFire or not t then return end
     if t.Distance > C.APAttackRange then return end
     if C.APWallMode ~= "OFF" and not C.WallShoot and not t.Visible then return end
@@ -1729,7 +1729,7 @@ local function APAttack(cam, t, aimPos)
     end
 end
 
-local function APAmmo(tool)
+function APAmmo(tool)
     if not tool then return nil end
     local a = tool:GetAttribute("Ammo") or tool:GetAttribute("AmmoCount") or tool:GetAttribute("Clip")
     if type(a) == "number" then return a end
@@ -1741,7 +1741,7 @@ local function APAmmo(tool)
     return nil
 end
 
-local function APReload()
+function APReload()
     if not C.APReload then return end
     if S.FireBusy then return end
     local ch = LP.Character
@@ -1759,7 +1759,7 @@ local function APReload()
     PressKey(Enum.KeyCode.R)
 end
 
-local function APPickupScore(pr)
+function APPickupScore(pr)
     local s = (tostring(pr.ActionText).." "..tostring(pr.ObjectText)):lower()
     local score = 1
     for _, kw in ipairs(PICK_BEST) do
@@ -1771,7 +1771,7 @@ local function APPickupScore(pr)
     return score
 end
 
-local function APPickup(root)
+function APPickup(root)
     if not C.APPickup then return end
     if os.clock() - AP.LastPickup < 0.4 then return end
     AP.LastPickup = os.clock()
@@ -1803,7 +1803,7 @@ local function APPickup(root)
     end)
 end
 
-local function APEquip()
+function APEquip()
     if not C.APEquip then return end
     if os.clock() - AP.LastEquip < 1 then return end
     AP.LastEquip = os.clock()
@@ -1826,7 +1826,7 @@ local function APEquip()
     if best then pcall(function() best.Parent = ch end) end
 end
 
-local function APClickAt(pos)
+function APClickAt(pos)
     if not VIM then return false end
     return pcall(function()
         VIM:SendMouseButtonEvent(pos.X, pos.Y, 0, true, game, 1)
@@ -1835,7 +1835,7 @@ local function APClickAt(pos)
     end)
 end
 
-local function APRespawn()
+function APRespawn()
     if not C.APRespawn then return end
     local hum = APHumanoid()
     if hum and hum.Health > 0 then AP.DeadSince = nil; return end
@@ -1864,7 +1864,7 @@ local function APRespawn()
     end
 end
 
-local function APAntiAFK()
+function APAntiAFK()
     if not C.AntiAFK then return end
     if os.clock() - AP.LastAFK < 45 then return end
     AP.LastAFK = os.clock()
@@ -1876,7 +1876,7 @@ local function APAntiAFK()
     end)
 end
 
-local function UpdateAutoPlay(cam)
+function UpdateAutoPlay(cam)
     if not C.AutoPlay then
         if AP.Active then
             local hum, root = APHumanoid()
@@ -1948,7 +1948,7 @@ end
 
 -- ============================ GAMEPAD ============================
 
-local function RefreshGamepad()
+function RefreshGamepad()
     local ok, list = pcall(function() return UIS:GetConnectedGamepads() end)
     if ok and list and #list > 0 then
         GP.Connected, GP.UserInput, GP.Status = true, list[1], "Gamepad: Connected"
@@ -1957,12 +1957,12 @@ local function RefreshGamepad()
     end
 end
 
-local function Deadzone(v, dz)
+function Deadzone(v, dz)
     if math.abs(v) < dz then return 0 end
     return (v < 0 and -1 or 1) * ((math.abs(v) - dz) / (1 - dz))
 end
 
-local function PadInput(kc)
+function PadInput(kc)
     if not GP.Connected or not GP.UserInput then return nil end
     local ok, st = pcall(function() return UIS:GetGamepadState(GP.UserInput) end)
     if not ok or not st then return nil end
@@ -1970,24 +1970,24 @@ local function PadInput(kc)
     return nil
 end
 
-local function PadStick(kc)
+function PadStick(kc)
     local o = PadInput(kc)
     if not o then return Vector2.new(0,0) end
     return Vector2.new(Deadzone(o.Position.X, C.GamepadDeadzone), Deadzone(o.Position.Y, C.GamepadDeadzone))
 end
 
-local function PadTrigger(kc)
+function PadTrigger(kc)
     local o = PadInput(kc)
     return o and math.clamp(o.Position.Z, 0, 1) or 0
 end
 
-local function PadDown(kc)
+function PadDown(kc)
     if not GP.Connected or not GP.UserInput then return false end
     local ok, v = pcall(function() return UIS:IsGamepadButtonDown(GP.UserInput, kc) end)
     return ok and v
 end
 
-local function Vibrate(motor, amp, dur)
+function Vibrate(motor, amp, dur)
     if not C.GamepadVibration or not GP.Connected or not GP.UserInput then return end
     pcall(function() UIS:SetGamepadVibrationMotor(GP.UserInput, motor, math.clamp(amp,0,1)) end)
     if dur then
@@ -1997,7 +1997,7 @@ local function Vibrate(motor, amp, dur)
     end
 end
 
-local function Debug(reason, fmt, ...)
+function Debug(reason, fmt, ...)
     local now = os.clock()
     if now - S.LastDebugPrint < 0.25 then return end
     S.LastDebugPrint = now
@@ -2006,7 +2006,7 @@ local function Debug(reason, fmt, ...)
     table.insert(S.DebugLog, line)
 end
 
-local function UpdateGamepadFire(cam)
+function UpdateGamepadFire(cam)
     if not C.GamepadEnabled or not GP.Connected or not C.Aimbot then GP.Firing = false; return end
     if UI.Menu and UI.Menu.Visible then GP.Firing = false; return end
     if PadTrigger(Enum.KeyCode.ButtonR2) < C.GamepadFireThreshold then GP.Firing = false; return end
@@ -2021,7 +2021,7 @@ local function UpdateGamepadFire(cam)
     end
 end
 
-local function UpdateGamepadLock(cam)
+function UpdateGamepadLock(cam)
     if not C.GamepadEnabled or not GP.Connected or not C.Aimbot or not C.ESPClickLock
         or (UI.Menu and UI.Menu.Visible) then GP.RBWasDown = false; return end
     local down = PadDown(Enum.KeyCode.ButtonR1)
@@ -2035,7 +2035,7 @@ local function UpdateGamepadLock(cam)
     GP.RBWasDown = down
 end
 
-local function UpdateGamepadAssist(cam)
+function UpdateGamepadAssist(cam)
     if not C.GamepadEnabled or not GP.Connected or not C.Aimbot then return end
     if C.AutoPlay then return end
     local rel = API("mousemoverel")
@@ -2055,14 +2055,14 @@ local function UpdateGamepadAssist(cam)
     pcall(rel, math.floor(d.X*C.GamepadSensitivity*0.01*f), math.floor(d.Y*C.GamepadSensitivity*0.01*f))
 end
 
-local function UpdateGamepadMenuToggle()
+function UpdateGamepadMenuToggle()
     if not C.GamepadEnabled or not GP.Connected then GP.StartWasDown = false; return end
     local d = PadDown(Enum.KeyCode.ButtonStart)
     if d and not GP.StartWasDown and not S.GuiHidden and UI.Menu then UI.Menu.Visible = not UI.Menu.Visible end
     GP.StartWasDown = d
 end
 
-local function UpdateGamepadNav()
+function UpdateGamepadNav()
     if not C.GamepadEnabled or not C.GamepadMenuNav or not GP.Connected then return end
     if not UI.Menu or not UI.Menu.Visible then return end
     local now = os.clock()
@@ -2079,7 +2079,7 @@ end
 
 -- ============================ ESP ============================
 
-local function MakeESP(p)
+function MakeESP(p)
     if p == LP or S.Visuals[p] then return end
     local folder = New("Frame", {Name="E_"..p.UserId, Size=UDim2.fromScale(1,1), BackgroundTransparency=1, Visible=false}, UI.Overlay)
     local fill = New("Frame", {BackgroundColor3=COLORS.Accent, BackgroundTransparency=0.78, BorderSizePixel=0, Visible=false}, folder)
@@ -2117,7 +2117,7 @@ local function MakeESP(p)
     Corner(S.Visuals[p].HeadDot, 99)
 end
 
-local function RemoveESP(p)
+function RemoveESP(p)
     local d = S.Visuals[p]
     if d then d.Folder:Destroy(); S.Visuals[p] = nil end
     S.WallCache[p], S.FloorCache[p], S.TeamCache[p] = nil, nil, nil
@@ -2128,7 +2128,7 @@ local function RemoveESP(p)
     if AP.ChasePlayer == p then AP.ChasePlayer = nil end
 end
 
-local function DrawBones(d, ch, cam)
+function DrawBones(d, ch, cam)
     local set = ch:FindFirstChild("UpperTorso") and BONES_R15 or BONES_R6
     local i = 0
     for _, pair in ipairs(set) do
@@ -2153,7 +2153,7 @@ local function DrawBones(d, ch, cam)
     for j = i + 1, #d.Bones do d.Bones[j].Visible = false end
 end
 
-local function RenderESP(cam)
+function RenderESP(cam)
     local vp = cam.ViewportSize
     local center = Vector2.new(vp.X/2, vp.Y/2)
     for p, d in pairs(S.Visuals) do
@@ -2271,7 +2271,7 @@ end
 
 local CFG_FOLDER = "UniversalEA/configs"
 
-local function EnsureFolders()
+function EnsureFolders()
     local mk, ex = API("makefolder"), API("isfolder")
     if not mk then return end
     for _, f in ipairs({"UniversalEA", CFG_FOLDER}) do
@@ -2281,12 +2281,12 @@ local function EnsureFolders()
     end
 end
 
-local function SafeName(n)
+function SafeName(n)
     local c = tostring(n or ""):gsub("[^%w_-]", "_"):sub(1, 40)
     return c ~= "" and c or "default"
 end
 
-local function ApplyConfig(data)
+function ApplyConfig(data)
     if type(data) ~= "table" then return false end
     local v = table.clone(DEFAULTS)
     for k, def in pairs(DEFAULTS) do
@@ -2324,7 +2324,7 @@ local function ApplyConfig(data)
     return true
 end
 
-local function SaveConfig(name)
+function SaveConfig(name)
     if not CAPS.fileapi then return false, "No file API" end
     EnsureFolders()
     local data = {}
@@ -2336,7 +2336,7 @@ local function SaveConfig(name)
     return ok, ok and ("Saved: "..SafeName(name)) or tostring(err)
 end
 
-local function LoadConfig(name)
+function LoadConfig(name)
     if not CAPS.fileapi then return false, "No file API" end
     local path = CFG_FOLDER.."/"..SafeName(name)..".json"
     local ok, ex = pcall(function() return API("isfile")(path) end)
@@ -2347,7 +2347,7 @@ local function LoadConfig(name)
     return true, "Loaded: "..SafeName(name)
 end
 
-local function ShareConfig()
+function ShareConfig()
     local data = {}
     for k in pairs(DEFAULTS) do data[k] = C[k] end
     local ok, json = pcall(function() return HttpService:JSONEncode(data) end)
@@ -2355,7 +2355,7 @@ local function ShareConfig()
     return B64(json, true)
 end
 
-local function ImportConfig(code)
+function ImportConfig(code)
     if type(code) ~= "string" or #code < 10 then return false, "Empty code" end
     local dok, data = pcall(function() return HttpService:JSONDecode(B64(code, false)) end)
     if not dok or not ApplyConfig(data) then return false, "Invalid code" end
@@ -2364,12 +2364,12 @@ end
 
 -- ============================ GODMODE ============================
 
-local function GodLog(e)
+function GodLog(e)
     if #S.GodmodeLog >= 200 then table.remove(S.GodmodeLog, 1) end
     e.Time = os.clock(); table.insert(S.GodmodeLog, e)
 end
 
-local function HeartbeatGodmode()
+function HeartbeatGodmode()
     if not C.Godmode then return end
     if C.GodmodeMethod == "HEARTBEAT" or C.GodmodeMethod == "BOTH" then
         local hum = GetLocalHumanoid()
@@ -2391,7 +2391,7 @@ local function HeartbeatGodmode()
     end
 end
 
-local function DisableDied()
+function DisableDied()
     local hum = GetLocalHumanoid()
     if not hum then return end
     local gc = API("getconnections")
@@ -2409,7 +2409,7 @@ local function DisableDied()
     end
 end
 
-local function BumpMaxHealth()
+function BumpMaxHealth()
     local hum = GetLocalHumanoid()
     if not hum then return end
     S.PropCache.OldMaxHealth = hum.MaxHealth
@@ -2417,7 +2417,7 @@ local function BumpMaxHealth()
     pcall(function() hum.Health = C.GodmodeMaxHealth end)
 end
 
-local function RestoreMaxHealth()
+function RestoreMaxHealth()
     local hum = GetLocalHumanoid()
     if not hum or not S.PropCache.OldMaxHealth then return end
     local old = S.PropCache.OldMaxHealth
@@ -2425,7 +2425,7 @@ local function RestoreMaxHealth()
     pcall(function() hum.MaxHealth = old end)
 end
 
-local function InstallHooks()
+function InstallHooks()
     if S.GodmodeHooked then return true end
     local hmm = API("hookmetamethod")
     if not hmm then return false end
@@ -2500,7 +2500,7 @@ local function InstallHooks()
     return ok
 end
 
-local function EnableGodmode()
+function EnableGodmode()
     C.Godmode = true
     if CAPS.hookmm then InstallHooks() end
     if C.GodmodeStrength == "AGGRESSIVE" then BumpMaxHealth(); DisableDied() end
@@ -2508,14 +2508,14 @@ local function EnableGodmode()
     if hum then S.PropCache.WalkSpeed, S.PropCache.JumpPower = hum.WalkSpeed, hum.JumpPower end
 end
 
-local function DisableGodmode()
+function DisableGodmode()
     C.Godmode = false
     if C.GodmodeStrength == "AGGRESSIVE" then RestoreMaxHealth() end
 end
 
 -- ============================ RAKNET ============================
 
-local function Hex(d)
+function Hex(d)
     if type(d) ~= "string" then return "(nil)" end
     local o = {}
     for i = 1, math.min(#d, 24) do table.insert(o, string.format("%02X", string.byte(d, i))) end
@@ -2523,7 +2523,7 @@ local function Hex(d)
     return table.concat(o, " ")
 end
 
-local function LogPkt(dir, id, size, raw)
+function LogPkt(dir, id, size, raw)
     if #S.RakNetLog >= 400 then table.remove(S.RakNetLog, 1) end
     table.insert(S.RakNetLog, {Time=os.clock(), Dir=dir, Id=id, Size=size, Hex=Hex(raw)})
     S.RakNetStats[id] = S.RakNetStats[id] or {recv=0, send=0}
@@ -2531,14 +2531,14 @@ local function LogPkt(dir, id, size, raw)
     else S.RakNetStats[id].send = S.RakNetStats[id].send + 1 end
 end
 
-local function FilterPass(id)
+function FilterPass(id)
     if C.RakNetFilterMode == "OFF" then return true end
     local inL = S.RakNetFilter[id] == true
     if C.RakNetFilterMode == "WHITELIST" then return inL end
     return not inL
 end
 
-local function IsHealthPkt(d)
+function IsHealthPkt(d)
     if type(d) ~= "string" or #d < 2 then return false end
     local id, disc = string.byte(d,1), string.byte(d,2)
     if not DAMAGE_IDS[id] then return false end
@@ -2546,14 +2546,14 @@ local function IsHealthPkt(d)
     return true
 end
 
-local function RemoveRakHooks()
+function RemoveRakHooks()
     local r1, r2 = RakFn("unrecv"), RakFn("unsend")
     if r1 then pcall(r1) end
     if r2 then pcall(r2) end
     S.RakNetHooks, S.RakNetHookStatus = false, "Hooks: Removed"
 end
 
-local function InstallRakHooks()
+function InstallRakHooks()
     if not S.RakNetLib then S.RakNetHookStatus = "No library"; return false end
     RemoveRakHooks()
     local ar, as = RakFn("recv"), RakFn("send")
@@ -2594,7 +2594,7 @@ end
 
 -- ============================ GUI ============================
 
-local function HiddenParent()
+function HiddenParent()
     local g = API("gethui") or API("get_hidden_gui")
     if g then local ok, v = pcall(g); if ok and v then return v end end
     return game:GetService("CoreGui")
@@ -2651,13 +2651,13 @@ for i, name in ipairs(UI.TabOrder) do
     On(b.MouseButton1Click, function() UI.SelectTab(name) end)
 end
 
-local function Section(p, t)
+function Section(p, t)
     return New("TextLabel", {Size=UDim2.new(1,-10,0,30), BackgroundTransparency=1, Text=t,
         TextColor3=COLORS.Text, Font=Enum.Font.GothamBold, TextSize=16,
         TextXAlignment=Enum.TextXAlignment.Left}, p)
 end
 
-local function Button(p, t, cb)
+function Button(p, t, cb)
     local b = New("TextButton", {Size=UDim2.new(1,-10,0,36), BackgroundColor3=COLORS.Surface,
         BorderSizePixel=0, Text=t, TextColor3=COLORS.Text, Font=Enum.Font.GothamMedium, TextSize=12}, p)
     Corner(b, 7)
@@ -2665,7 +2665,7 @@ local function Button(p, t, cb)
     return b
 end
 
-local function Toggle(p, t, key, cb)
+function Toggle(p, t, key, cb)
     local b
     local function R()
         b.Text = t..": "..(C[key] and "ON" or "OFF")
@@ -2675,7 +2675,7 @@ local function Toggle(p, t, key, cb)
     table.insert(S.Refresh, R); R()
 end
 
-local function Slider(p, t, key, mn, mx, dec)
+function Slider(p, t, key, mn, mx, dec)
     local hold = New("Frame", {Size=UDim2.new(1,-10,0,54), BackgroundTransparency=1}, p)
     local lbl = New("TextLabel", {Size=UDim2.new(1,0,0,21), BackgroundTransparency=1, TextColor3=COLORS.Text,
         Font=Enum.Font.GothamMedium, TextSize=12, TextXAlignment=Enum.TextXAlignment.Left}, hold)
@@ -2704,7 +2704,7 @@ local function Slider(p, t, key, mn, mx, dec)
     table.insert(S.Refresh, R); R()
 end
 
-local function Cycle(p, t, key, vals, filter)
+function Cycle(p, t, key, vals, filter)
     local list = filter and filter(vals) or vals
     local b
     local function R()
@@ -2719,7 +2719,7 @@ local function Cycle(p, t, key, vals, filter)
     table.insert(S.Refresh, R); R()
 end
 
-local function Info(p, h)
+function Info(p, h)
     local box = New("TextLabel", {Size=UDim2.new(1,-10,0,h or 60), BackgroundColor3=COLORS.Surface,
         BorderSizePixel=0, Text="", TextColor3=COLORS.Muted, TextWrapped=true,
         TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Top,
@@ -2728,7 +2728,7 @@ local function Info(p, h)
     return box
 end
 
-local function TextInput(p, def, ph)
+function TextInput(p, def, ph)
     local b = New("TextBox", {Size=UDim2.new(1,-10,0,36), BackgroundColor3=COLORS.Surface, BorderSizePixel=0,
         Text=def or "", PlaceholderText=ph or "", TextColor3=COLORS.Text, PlaceholderColor3=COLORS.Muted,
         Font=Enum.Font.Code, TextSize=12, ClearTextOnFocus=false}, p)
@@ -2748,12 +2748,12 @@ local RScroll = New("ScrollingFrame", {Position=UDim2.fromOffset(16,46), Size=UD
 Corner(RScroll, 8)
 New("UIListLayout", {Padding=UDim.new(0,3), SortOrder=Enum.SortOrder.LayoutOrder}, RScroll)
 
-local function RLine(t, c)
+function RLine(t, c)
     return New("TextLabel", {Size=UDim2.new(1,-8,0,18), BackgroundTransparency=1, Text=t,
         TextColor3=c, Font=Enum.Font.Code, TextSize=11, TextXAlignment=Enum.TextXAlignment.Left}, RScroll)
 end
 
-local function BuildReport()
+function BuildReport()
     for _, c in ipairs(RScroll:GetChildren()) do if c:IsA("TextLabel") then c:Destroy() end end
     RLine("Executor: "..tostring(CAPS.executor), COLORS.Cyan)
     local checks = {{"File API",CAPS.fileapi},{"Folder API",CAPS.folders},{"gethui",CAPS.gethui},
@@ -2770,7 +2770,7 @@ local function BuildReport()
     else RLine(fails.." features missing — related tabs locked.", COLORS.Yellow) end
 end
 
-local function ApplyLocks()
+function ApplyLocks()
     if not CAPS.fileapi then LockTab("Config", "No file API.") end
     if not CAPS.hookmm then
         LockTab("Bypass", "No hookmetamethod.")
@@ -3027,7 +3027,7 @@ UI.AIBox.Text = "No learning yet."
 UI.AILog = Info(AI, 100)
 UI.AILog.TextSize = 10
 UI.AILog.Text = "-"
-local function AIRefresh()
+function AIRefresh()
     local g = S.Learn.Global
     local rate = g.Attempts > 0 and (g.Hits / g.Attempts * 100) or 0
     local dn, en, wn = 0, 0, 0
@@ -3086,7 +3086,7 @@ local RK = T.RakNet
 Section(RK, "Godmode")
 UI.GodBox = Info(RK, 60)
 UI.GodBox.Text = "Godmode: IDLE"
-local function RefreshGod()
+function RefreshGod()
     local hum = GetLocalHumanoid()
     local hp = hum and string.format("%.0f/%.0f", hum.Health, hum.MaxHealth) or "N/A"
     if C.Godmode then
@@ -3182,7 +3182,7 @@ Section(BY, "Anticheat / Compatibility")
 UI.CompatBox = Info(BY, 120)
 UI.CompatBox.TextSize = 10
 UI.CompatBox.Text = "Press SCAN."
-local function ScanCompat()
+function ScanCompat()
     local cam = Workspace.CurrentCamera
     local hits, names = 0, {}
     for _, root in ipairs({game:GetService("ReplicatedStorage"), Workspace}) do
@@ -3304,7 +3304,7 @@ local cfgName = TextInput(CF, "Arsenal", "Config name")
 UI.CfgStatus = New("TextLabel", {Size=UDim2.new(1,-10,0,44), BackgroundTransparency=1,
     Text="Save or load.", TextColor3=COLORS.Muted, TextWrapped=true,
     Font=Enum.Font.Gotham, TextSize=12}, CF)
-local function CfgMsg(ok, m) UI.CfgStatus.Text, UI.CfgStatus.TextColor3 = m, ok and COLORS.Green or COLORS.Red end
+function CfgMsg(ok, m) UI.CfgStatus.Text, UI.CfgStatus.TextColor3 = m, ok and COLORS.Green or COLORS.Red end
 Button(CF, "SAVE", function() local ok, m = SaveConfig(cfgName.Text); CfgMsg(ok, m) end)
 Button(CF, "LOAD", function() local ok, m = LoadConfig(cfgName.Text); CfgMsg(ok, m) end)
 Toggle(CF, "Load last config on start", "AutoLoadLast")
@@ -3503,7 +3503,7 @@ RunService.Heartbeat:Connect(HeartbeatGodmode)
 
 -- ============================ CLEANUP ============================
 
-local function Cleanup()
+function Cleanup()
     if not S.Running then return end
     S.Running = false
     S.PendingClick, S.PendingAim, S.LockedPlayer = false, nil, nil
