@@ -1,3 +1,32 @@
+-- ==== UEA HARDENING ====
+if not task then
+    local t = {}
+    t.wait = wait
+    t.spawn = spawn or function(f, ...)
+        local co, args = coroutine.create(f), table.pack(...)
+        coroutine.resume(co, table.unpack(args, 1, args.n))
+        return co
+    end
+    t.delay = function(d, f, ...)
+        local args = table.pack(...)
+        return t.spawn(function() t.wait(d); f(table.unpack(args, 1, args.n)) end)
+    end
+    t.defer = function(f, ...) return t.spawn(f, ...) end
+    task = t
+end
+if not warn then warn = function(...) print("[WARN]", ...) end end
+if not typeof then
+    typeof = function(v)
+        if type(v) == "userdata" then
+            if pcall(function() return v.X + v.Y + v.Z end) then return "Vector3" end
+            if pcall(function() return v.Position end) then return "CFrame" end
+        end
+        return type(v)
+    end
+end
+if not getgenv then getgenv = function() return _G end end
+-- ==== /UEA HARDENING ====
+
 -- UNIVERSAL EA V20 — WALL SHOOT + AUTO PLAY + AI LEARNING
 -- RightShift menu | Insert hide | Left click aim / ESP lock
 
@@ -430,7 +459,7 @@ local function CastRay(org, dir, params)
     return nil
 end
 
-local EMPTY_WALL = {Blocked=false, Material="None", Thickness=0, Known=true}
+local EMPTY_WALL = {Blocked=false, Material="None", Thickness=0, Known=true, Cost=1}
 
 local function WallCost(inst)
     if not C.WallMaterialCost then return 1 end
@@ -640,7 +669,7 @@ local function WallPass(org, dir, params)
             end
             cost = (hit.Position - org).Magnitude * WallCost(hit.Instance)
             if cost > C.WallShootDepth then break end
-            if cost <= C.WallShootDepth then S.LastHitPos = hit.Position end
+            S.LastHitPos = hit.Position
             table.insert(ex, hit.Instance)
         end
     end)
@@ -1002,7 +1031,8 @@ end
 local function UpdateTrigger(cam)
     if not C.TriggerBot or C.AutoPlay or C.AutoFire then return end
     if (UI.Menu and UI.Menu.Visible) or UIS:GetFocusedTextBox() then return end
-    local mpos = UIS:GetMouseLocation()
+    local mpos = UIS.GetMouseLocation and UIS:GetMouseLocation()
+        or (Workspace.CurrentCamera.ViewportSize / 2)
     local best, bestD = nil, 12 + C.AimAlignment
     for _, p in ipairs(Players:GetPlayers()) do
         local t = ValidateTarget(p, cam, C.AutoFireFloorCheck, C.AutoFireWallCheck and not C.WallShoot)
@@ -1125,7 +1155,8 @@ local function LCredit(hit, kill)
     if hit then g.Hits = g.Hits + 1 end
     if kill then g.Kills = g.Kills + 1 end
     local good = hit and "ok" or "fail"
-    for _, pair in ipairs({{S.Learn.Dist, w.Bin}, {S.Learn.Burst, tostring(w.Burst)}}) do
+    local pairsList = {{S.Learn.Dist, w.Bin}, {S.Learn.Burst, tostring(w.Burst)}}
+    for _, pair in ipairs(pairsList) do
         local b = LBucket(pair[1], pair[2])
         if b then b[good] = (b[good] or 0) + 1 end
     end
@@ -1216,7 +1247,8 @@ local function LearnSanitize(d)
             out.Global[k] = math.clamp(math.floor(tonumber(d.Global[k]) or 0), 0, 1e9)
         end
     end
-    for _, name in ipairs({"Dist","Weapon","Wall","Burst","Peek","Enemy"}) do
+    local names = {"Dist","Weapon","Wall","Burst","Peek","Enemy"}
+    for _, name in ipairs(names) do
         local src = d[name]
         if type(src) == "table" then
             local n = 0
@@ -1235,7 +1267,8 @@ end
 
 local function LearnMerge(dst, src)
     for k in pairs(dst.Global) do dst.Global[k] = dst.Global[k] + (src.Global[k] or 0) end
-    for _, name in ipairs({"Dist","Weapon","Wall","Burst","Peek","Enemy"}) do
+    local names = {"Dist","Weapon","Wall","Burst","Peek","Enemy"}
+    for _, name in ipairs(names) do
         for k, v in pairs(src[name]) do
             local b = LBucket(dst[name], k)
             b.ok = b.ok + (v.ok or 0)
@@ -1700,7 +1733,8 @@ local function APAmmo(tool)
     if not tool then return nil end
     local a = tool:GetAttribute("Ammo") or tool:GetAttribute("AmmoCount") or tool:GetAttribute("Clip")
     if type(a) == "number" then return a end
-    for _, n in ipairs({"Ammo","AmmoCount","Clip","AmmoValue"}) do
+    local names = {"Ammo","AmmoCount","Clip","AmmoValue"}
+    for _, n in ipairs(names) do
         local v = tool:FindFirstChild(n)
         if v and (v:IsA("IntValue") or v:IsA("NumberValue")) then return v.Value end
     end
@@ -1750,9 +1784,10 @@ local function APPickup(root)
     for _, part in ipairs(parts) do
         local pr = part:FindFirstChildWhichIsA("ProximityPrompt", true)
         if pr and pr.Enabled then
-            local score
-            if C.APPickupMode == "HEPSI" then score = C.APLootPriority and APPickupScore(pr) or 1
-            else score = APPickupScore(pr) > 1 and (C.APLootPriority and APPickupScore(pr) or 1) or 0 end
+            local score = 1
+            if C.APPickupMode == "ALL" or APPickupScore(pr) > 1 then
+                score = C.APLootPriority and APPickupScore(pr) or 1
+            else score = 0 end
             if score > bestScore then bestScore, best = score, pr end
         end
     end
