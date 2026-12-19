@@ -27,7 +27,6 @@ end
 if not getgenv then getgenv = function() return _G end end
 -- ==== /UEA HARDENING ====
 
-local src = [==[
 -- UNIVERSAL EA V20 — WALL SHOOT + AUTO PLAY + AI LEARNING
 -- RightShift menü | Insert gizle | Sol tık aim / ESP kilidi
 
@@ -460,7 +459,7 @@ local function CastRay(org, dir, params)
     return nil
 end
 
-local EMPTY_WALL = {Blocked=false, Material="Yok", Thickness=0, Known=true}
+local EMPTY_WALL = {Blocked=false, Material="Yok", Thickness=0, Known=true, Cost=1}
 
 local function WallCost(inst)
     if not C.WallMaterialCost then return 1 end
@@ -670,7 +669,7 @@ local function WallPass(org, dir, params)
             end
             cost = (hit.Position - org).Magnitude * WallCost(hit.Instance)
             if cost > C.WallShootDepth then break end
-            if cost <= C.WallShootDepth and hit then S.LastHitPos = hit.Position end
+            S.LastHitPos = hit.Position
             table.insert(ex, hit.Instance)
         end
     end)
@@ -793,8 +792,7 @@ local function BestVisiblePart(ch, root, cam)
     for _, n in ipairs(AIM_STACK) do
         local x = ch:FindFirstChild(n)
         if x and x:IsA("BasePart") then
-            local dir = x.Position - cam.CFrame.Position
-            if not Workspace:Raycast(cam.CFrame.Position, dir, RayParams(ex)) then return x end
+            if not Workspace:Raycast(cam.CFrame.Position, x.Position - cam.CFrame.Position, RayParams(ex)) then return x end
         end
     end
     return GetAimPart(ch, root)
@@ -1157,7 +1155,8 @@ local function LCredit(hit, kill)
     if hit then g.Hits = g.Hits + 1 end
     if kill then g.Kills = g.Kills + 1 end
     local good = hit and "ok" or "fail"
-    for _, pair in ipairs({{S.Learn.Dist, w.Bin}, {S.Learn.Burst, tostring(w.Burst)}}) do
+    local pairsList = {{S.Learn.Dist, w.Bin}, {S.Learn.Burst, tostring(w.Burst)}}
+    for _, pair in ipairs(pairsList) do
         local b = LBucket(pair[1], pair[2])
         if b then b[good] = (b[good] or 0) + 1 end
     end
@@ -1248,7 +1247,8 @@ local function LearnSanitize(d)
             out.Global[k] = math.clamp(math.floor(tonumber(d.Global[k]) or 0), 0, 1e9)
         end
     end
-    for _, name in ipairs({"Dist","Weapon","Wall","Burst","Peek","Enemy"}) do
+    local names = {"Dist","Weapon","Wall","Burst","Peek","Enemy"}
+    for _, name in ipairs(names) do
         local src = d[name]
         if type(src) == "table" then
             local n = 0
@@ -1267,7 +1267,8 @@ end
 
 local function LearnMerge(dst, src)
     for k in pairs(dst.Global) do dst.Global[k] = dst.Global[k] + (src.Global[k] or 0) end
-    for _, name in ipairs({"Dist","Weapon","Wall","Burst","Peek","Enemy"}) do
+    local names = {"Dist","Weapon","Wall","Burst","Peek","Enemy"}
+    for _, name in ipairs(names) do
         for k, v in pairs(src[name]) do
             local b = LBucket(dst[name], k)
             b.ok = b.ok + (v.ok or 0)
@@ -1732,7 +1733,8 @@ local function APAmmo(tool)
     if not tool then return nil end
     local a = tool:GetAttribute("Ammo") or tool:GetAttribute("AmmoCount") or tool:GetAttribute("Clip")
     if type(a) == "number" then return a end
-    for _, n in ipairs({"Ammo","AmmoCount","Clip","AmmoValue"}) do
+    local names = {"Ammo","AmmoCount","Clip","AmmoValue"}
+    for _, n in ipairs(names) do
         local v = tool:FindFirstChild(n)
         if v and (v:IsA("IntValue") or v:IsA("NumberValue")) then return v.Value end
     end
@@ -3563,10 +3565,3 @@ print("Executor: "..tostring(CAPS.executor).." | hook="..tostring(CAPS.hookmm)
     .." kurulu="..tostring(S.GodmodeHooked).." raknet="..tostring(CAPS.raknet))
 for k, v in pairs(LOCKED) do print("  KİLİTLİ "..k.." -> "..v) end
 print("RightShift: menü | Insert: gizle")
-local fn, err = loadstring(src, "UEA")
-if not fn then
-    warn("SYNTAX HATASI: "..tostring(err))
-    return
-end
-local ok, r = pcall(fn)
-if not ok then warn("RUNTIME HATASI: "..tostring(r)) end
