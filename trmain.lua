@@ -1,4 +1,4 @@
--- UNIVERSAL EA V19 — WALL SHOOT + AUTO PLAY / hooks auto-install, namecall-safe
+-- UNIVERSAL EA V20 — WALL SHOOT + AUTO PLAY + AI LEARNING
 -- RightShift menü | Insert gizle | Sol tık aim / ESP kilidi
 
 local Players     = game:GetService("Players")
@@ -8,13 +8,14 @@ local Workspace   = game:GetService("Workspace")
 local HttpService = game:GetService("HttpService")
 local Pathfinding = game:GetService("PathfindingService")
 local VIM         = game:GetService("VirtualInputManager")
+local Stats       = game:GetService("Stats")
 
 local LP  = Players.LocalPlayer
 local PG  = LP:FindFirstChild("PlayerGui") or LP:WaitForChild("PlayerGui", 10) or LP
 local ENV = (getgenv and getgenv()) or _G
 
-local RENDER_ID = "UEA19_Render"
-local AIM_ID    = "UEA19_Aim"
+local RENDER_ID = "UEA20_Render"
+local AIM_ID    = "UEA20_Aim"
 
 local function API(name)
     local ok, fn = pcall(function() return ENV[name] end)
@@ -53,9 +54,11 @@ WipeOldGUIs()
 local DEFAULTS = {
     ESP=true, Box=true, Names=true, Distance=true, Health=true, Tracers=true,
     FilledBox=false, BoxStyle="FULL", OffscreenArrow=true,
+    Skeleton=false, HeadDot=false, Snapline=false, HighlightLocked=true, HealthColorBox=true, TextScale=true,
     TeamCheck=true, TeamMode="AUTO", MaxDistance=2000,
     Aimbot=true, Smoothness=0, FOV=300, ShowFOV=true, VisibleCheck=true,
     AimPart="Head", AimOffset=0, HitboxExpand=0,
+    AimPriority="CROSSHAIR", AutoAimPart=false, Humanize=0.15, TriggerBot=false, TriggerDelay=60,
     ESPClickLock=true, AimMethod="CAMERA", MouseSensitivity=1, LockBoxPadding=6,
     Prediction=false, ProjectileSpeed=1000, GravityCompensation=0, PredictionStrength=0,
     Scan360=true, RearDefense=true, RearDistance=35, RearAngle=110, RearCooldown=0.8,
@@ -67,7 +70,7 @@ local DEFAULTS = {
     WallDetection=true, WallInfo=true, WallMaterial=true, WallThickness=true,
     PenetrationIndicator=true, PenetrationLimit=4, MinWallDistance=1.5,
     WallSamples=4, WallVisibleRatio=0.35, WallMinThickness=0, WallTransparencyLimit=1,
-    WallIgnoreDecor=false, WallSpherecast=true,
+    WallIgnoreDecor=false, WallSpherecast=true, WallMaterialCost=true, WallWhitelist=false,
     RakNetReceiveHook=false, RakNetSendHook=false, RakNetModify=false, RakNetFilterMode="OFF",
     Godmode=false, GodmodeMethod="HEARTBEAT", GodmodeStrength="SAFE", GodmodeMaxHealth=1000000,
     AutoFire=false, AutoFireRange=35, FireDelay=180, AimAlignment=2,
@@ -76,7 +79,7 @@ local DEFAULTS = {
     GamepadEnabled=true, GamepadDeadzone=0.18, GamepadSensitivity=2.6,
     GamepadFireThreshold=0.6, GamepadMenuNav=true, GamepadVibration=true,
     StealthGUI=true, KeepProps=false, BypassThrottle=0, BypassBlockKick=false,
-    -- AUTO PLAY
+    AutoLoadLast=false,
     AutoPlay=false, APMode="SAVAS", APWalk=true, APJump=true, APFire=true, APAim=true,
     APReload=true, APPickup=false, APPickupMode="ESYA", APEquip=true, APRespawn=true,
     AntiAFK=true, APRange=300, APAttackRange=60, APStopDistance=18, APRepath=0.5,
@@ -85,7 +88,9 @@ local DEFAULTS = {
     APWanderFallback=true,
     APStrafe=true, APStrafeSpeed=16, APKiteDist=14, APBurst=3, APBurstPause=0.3,
     APRetreat=false, APRetreatHP=30, APLead=0.8, APPeek=true, APPeekDist=10,
-    APCombatMove=true,
+    APCombatMove=true, APStrafePattern="SIDE", APDodge=true, APCover=false, APCoverHP=40,
+    APLootPriority=true,
+    AILearn=true, AILearnStrength=1, AILearnSave=true,
 }
 
 local LIMITS = {
@@ -97,12 +102,13 @@ local LIMITS = {
     AimAlignment={0.5,10}, MouseSensitivity={0.1,5}, LockBoxPadding={0,30},
     GamepadDeadzone={0,0.9}, GamepadSensitivity={0.1,10}, GamepadFireThreshold={0.1,0.95},
     MinWallDistance={0,15}, FireHold={20,300}, BypassThrottle={0,2000}, HitboxExpand={0,3},
-    WallShootDepth={5,200},
+    WallShootDepth={5,200}, Humanize={0,1}, TriggerDelay={0,300},
     WallSamples={1,6}, WallVisibleRatio={0.05,1}, WallMinThickness={0,2}, WallTransparencyLimit={0.5,1},
     APRange={20,1000}, APAttackRange={5,250}, APStopDistance={3,80}, APRepath={0.1,2},
     APReloadInterval={0.5,10}, APPickupRange={5,80}, APSwitchMargin={0,200}, APSwitchTime={0.2,5},
     APStrafeSpeed={0,30}, APKiteDist={5,60}, APBurst={0,10}, APBurstPause={0.05,1.5},
-    APRetreatHP={5,90}, APLead={0,2}, APPeekDist={3,25},
+    APRetreatHP={5,90}, APLead={0,2}, APPeekDist={3,25}, APCoverHP={5,90},
+    AILearnStrength={0,3},
 }
 
 local C = table.clone(DEFAULTS)
@@ -130,7 +136,8 @@ local S = {
     LockedPlayer=nil, LockLostReason="", GuiHidden=false,
     LastDebugPrint=-100, DebugLog={}, DiedConns={},
     RenderErrors=0, InRay=false, NoWallPass=false, LastHitPos=nil, WallHits=0,
-    RemoteRewrites=0, PlayerList={},
+    RemoteRewrites=0, PlayerList={}, LearnDirty=false, LearnLastSave=-100,
+    Fps=0, LastFrame=0, LastProfile="",
 }
 
 local AP = {
@@ -141,6 +148,7 @@ local AP = {
     ChasePlayer=nil, ChaseSince=0, ManualUntil=0, PauseReason="",
     StrafeDir=1, StrafeFlip=0, BurstLeft=nil, BurstEnd=0,
     LastSelect=-100, RecoverUntil=0, RecoverDir=nil,
+    Watch=nil, PeekStart=nil, PatternPhase=0, LastDodge=-100,
     Prompts={}, Status="Auto Play: KAPALI",
 }
 
@@ -151,9 +159,11 @@ local MAX_LOG = 60
 local HEALTH_DISC = 0x05
 local DAMAGE_IDS = {[0x83]=true,[0x85]=true}
 local AIM_FALLBACK = {"Head","UpperTorso","Torso","HumanoidRootPart"}
+local AIM_STACK = {"Head","UpperTorso","Torso","LowerTorso","HumanoidRootPart"}
 local TEAM_STATS = {"Team","Takim","Side","Faction","Squad","Clan"}
 local TEAM_ATTRS = {"Team","TeamName","Side","Faction"}
 local PICK_WORDS = {"pick","take","collect","al","ye","eat","loot","topla","use","open"}
+local PICK_BEST = {"ammo","med","health","can","armor","zirh","ammo","gun","silah","key","anahtar"}
 local RESPAWN_WORDS = {"respawn","spawn","yeniden","canlan","revive","play again"}
 local WEAPON_WORDS = {"gun","pistol","rifle","sword","knife","silah","tufek","tüfek","bow","shotgun","smg","sniper","axe","blade"}
 local MOVE_KEYS = {[Enum.KeyCode.W]=true,[Enum.KeyCode.A]=true,[Enum.KeyCode.S]=true,[Enum.KeyCode.D]=true,
@@ -161,6 +171,20 @@ local MOVE_KEYS = {[Enum.KeyCode.W]=true,[Enum.KeyCode.A]=true,[Enum.KeyCode.S]=
     [Enum.KeyCode.Down]=true,[Enum.KeyCode.Left]=true,[Enum.KeyCode.Right]=true}
 local SAMPLE_DIRS = {Vector3.new(1,0,0), Vector3.new(-1,0,0), Vector3.new(0,0,1),
     Vector3.new(0,0,-1), Vector3.new(0,1,0), Vector3.new(0,-1,0)}
+local BONES_R15 = {{"Head","UpperTorso"},{"UpperTorso","LowerTorso"},
+    {"UpperTorso","LeftUpperArm"},{"LeftUpperArm","LeftLowerArm"},{"LeftLowerArm","LeftHand"},
+    {"UpperTorso","RightUpperArm"},{"RightUpperArm","RightLowerArm"},{"RightLowerArm","RightHand"},
+    {"LowerTorso","LeftUpperLeg"},{"LeftUpperLeg","LeftLowerLeg"},{"LeftLowerLeg","LeftFoot"},
+    {"LowerTorso","RightUpperLeg"},{"RightUpperLeg","RightLowerLeg"},{"RightLowerLeg","RightFoot"}}
+local BONES_R6 = {{"Head","Torso"},{"Torso","Left Arm"},{"Left Arm","Left Leg"},
+    {"Torso","Right Arm"},{"Right Arm","Right Leg"},{"Torso","Left Leg"},{"Torso","Right Leg"}}
+local MAT_COST = {
+    Plastic=1, SmoothPlastic=1, Wood=1, WoodPlanks=1, Fabric=1, Cardboard=1, Grass=0.8,
+    Sand=0.6, Ground=0.9, LeafyGrass=0.7, Mud=0.8, Snow=0.7, Glass=0.3, ForceField=0.4,
+    Brick=1.6, Sandstone=1.6, Concrete=2, Cobblestone=1.8, Slate=2, Rock=2.2, Basalt=2.2,
+    Limestone=1.8, Granite=2.4, Marble=2.4, Iron=1.8, Aluminum=2, Metal=2.6,
+    CorrodedMetal=2.4, DiamondPlate=2.6,
+}
 local RAK_KEYS = {
     recv={"add_receive_hook","addreceivehook","addReceiveHook","hook_receive","on_receive"},
     send={"add_send_hook","addsendhook","addSendHook","hook_send","on_send"},
@@ -396,7 +420,6 @@ local function CameraExcludes(cam)
     return list
 end
 
--- ince geometriyi kaçırmamak için spherecast, yoksa raycast
 local function CastRay(org, dir, params)
     if CAPS.spherecast and C.WallSpherecast then
         local ok, r = pcall(Workspace.Spherecast, Workspace, org, 0.4, dir, params)
@@ -409,7 +432,11 @@ end
 
 local EMPTY_WALL = {Blocked=false, Material="Yok", Thickness=0, Known=true}
 
--- tek ışın: saydam engelleri atlayarak arkasındaki gerçek duvarı bulur
+local function WallCost(inst)
+    if not C.WallMaterialCost then return 1 end
+    return MAT_COST[inst.Material.Name] or 1.2
+end
+
 local function AnalyzeWall(ch, cam, pos)
     local org = cam.CFrame.Position
     local dir = pos - org
@@ -443,7 +470,7 @@ local function AnalyzeWall(ch, cam, pos)
                 local f, b = (hit.Position-org).Magnitude, (rev.Position-org).Magnitude
                 if b > f then th = b - f end
             end
-            if th and th < C.WallMinThickness then
+            if th and th * WallCost(inst) < C.WallMinThickness then
                 table.insert(localEx, inst); hit = nil; th = nil; continue
             end
             break
@@ -452,7 +479,8 @@ local function AnalyzeWall(ch, cam, pos)
     S.NoWallPass = false
     if not okLoop or not hit then return EMPTY_WALL end
     local inst = hit.Instance
-    return {Blocked=true, Material=inst.Material.Name, Thickness=th, Known=th ~= nil}
+    return {Blocked=true, Material=inst.Material.Name, Thickness=th, Known=th ~= nil,
+        Cost=WallCost(inst)}
 end
 
 local function BuildSamples(ch, aimPart)
@@ -481,7 +509,6 @@ local function BuildSamples(ch, aimPart)
     return list
 end
 
--- gövdeyi kaç noktadan tarar, oranı döndürür
 local function WallScan(p, ch, aimPart, cam)
     local now = os.clock()
     local c = S.WallCache[p]
@@ -502,6 +529,7 @@ local function WallScan(p, ch, aimPart, cam)
         Clear = clear, Total = total,
         Material = worst and worst.Material or "Yok",
         Thickness = worst and worst.Thickness or nil,
+        Cost = worst and worst.Cost or 1,
         Known = worst and worst.Known or true}
     S.WallCache[p] = {Part=aimPart, Time=now, Data=data}
     return data
@@ -516,13 +544,13 @@ end
 
 local function WallColor(i)
     if not i.Blocked then return COLORS.Green end
-    if i.Known and i.Thickness <= C.PenetrationLimit then return COLORS.Yellow end
+    if i.Known and (i.Thickness or 0) * (i.Cost or 1) <= C.PenetrationLimit then return COLORS.Yellow end
     return COLORS.Red
 end
 local function WallText(i)
     if not i.Blocked then return string.format("AÇIK %d/%d", i.Clear or 0, i.Total or 0) end
     local t = string.format("BLOKE %d/%d", (i.Total or 0) - (i.Clear or 0), i.Total or 0)
-    if C.WallMaterial then t = t.." | "..i.Material end
+    if C.WallMaterial then t = t.." | "..i.Material.." x"..string.format("%.1f", i.Cost or 1) end
     if C.WallThickness then t = t..(i.Known and string.format(" | %.1f", i.Thickness) or " | ?") end
     return t
 end
@@ -590,7 +618,7 @@ local function WallPass(org, dir, params)
         end
     end
 
-    local hit, walls = nil, 0
+    local hit, cost = nil, 0
     S.InRay = true
     local okLoop = pcall(function()
         for _ = 1, 6 do
@@ -607,15 +635,18 @@ local function WallPass(org, dir, params)
                 anc = anc:FindFirstAncestorOfClass("Model")
             end
             if isChar then break end
-            if (hit.Position - org).Magnitude > C.WallShootDepth then break end
-            if walls == 0 then S.LastHitPos = hit.Position end
-            walls = walls + 1
+            if C.WallWhitelist and not MAT_COST[hit.Instance.Material.Name] then
+                table.insert(ex, hit.Instance); continue
+            end
+            cost = (hit.Position - org).Magnitude * WallCost(hit.Instance)
+            if cost > C.WallShootDepth then break end
+            if cost <= C.WallShootDepth and hit then S.LastHitPos = hit.Position end
             table.insert(ex, hit.Instance)
         end
     end)
     S.InRay = false
     if not okLoop then return nil end
-    if hit then
+    if hit and cost <= C.WallShootDepth then
         local anc = hit.Instance:FindFirstAncestorOfClass("Model")
         while anc do
             if anc:FindFirstChildOfClass("Humanoid") then
@@ -719,11 +750,31 @@ end
 
 -- ============================ TARGETING ============================
 
+local function EnemyFacing(t, mr)
+    if not mr then return 180 end
+    local d = mr.Position - t.Root.Position
+    if d.Magnitude < 0.1 then return 180 end
+    return math.deg(math.acos(math.clamp(t.Root.CFrame.LookVector:Dot(d.Unit), -1, 1)))
+end
+
+local function BestVisiblePart(ch, root, cam)
+    if not C.AutoAimPart then return GetAimPart(ch, root) end
+    local ex = CameraExcludes(cam)
+    for _, n in ipairs(AIM_STACK) do
+        local x = ch:FindFirstChild(n)
+        if x and x:IsA("BasePart") then
+            local dir = x.Position - cam.CFrame.Position
+            if not Workspace:Raycast(cam.CFrame.Position, dir, RayParams(ex)) then return x end
+        end
+    end
+    return GetAimPart(ch, root)
+end
+
 local function ValidateTarget(p, cam, needFloor, needWall)
     if not IsEnemy(p) then return nil end
     local ch, hum, root = GetData(p)
     if not ch then return nil end
-    local part = GetAimPart(ch, root)
+    local part = BestVisiblePart(ch, root, cam)
     local fOk, fDiff, slope = FloorCheck(p, ch, root)
     if needFloor and not fOk then return nil end
     local vis = true
@@ -736,6 +787,7 @@ end
 
 local function FindTarget(cam, forFire)
     local center = cam.ViewportSize / 2
+    local mr = MyRoot()
     local best, bestScore = nil, math.huge
     local needFloor = forFire and C.AutoFireFloorCheck
     local needWall = forFire and (C.AutoFireWallCheck and not C.WallShoot)
@@ -743,16 +795,25 @@ local function FindTarget(cam, forFire)
     for _, p in ipairs(Players:GetPlayers()) do
         local t = ValidateTarget(p, cam, needFloor, needWall)
         if t and (not forFire or t.Distance <= C.AutoFireRange) then
-            local sp, on = cam:WorldToViewportPoint(t.Position)
-            local score, fov = math.huge, C.FOV + C.HitboxExpand * 10
-            if on and sp.Z > 0 then
-                local sd = (Vector2.new(sp.X, sp.Y) - center).Magnitude
-                if sd <= fov then score = sd end
-            elseif C.Scan360 and not forFire then
-                local d = t.Position - cam.CFrame.Position
-                if d.Magnitude > 0.01 then
-                    score = math.deg(math.acos(math.clamp(cam.CFrame.LookVector:Dot(d.Unit), -1, 1))) * 4
-                        + t.Distance * 0.1
+            local score = math.huge
+            if C.AimPriority == "DISTANCE" then
+                score = t.Distance
+            elseif C.AimPriority == "HEALTH" then
+                local hum = t.Character:FindFirstChildOfClass("Humanoid")
+                score = (hum and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth or 1) * 600 + t.Distance * 0.05
+            elseif C.AimPriority == "THREAT" then
+                score = (180 - EnemyFacing(t, mr)) * 2 + t.Distance * 0.05
+            else
+                local sp, on = cam:WorldToViewportPoint(t.Position)
+                if on and sp.Z > 0 then
+                    local sd = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+                    if sd <= C.FOV + C.HitboxExpand * 10 then score = sd end
+                elseif C.Scan360 and not forFire then
+                    local d = t.Position - cam.CFrame.Position
+                    if d.Magnitude > 0.01 then
+                        score = math.deg(math.acos(math.clamp(cam.CFrame.LookVector:Dot(d.Unit), -1, 1))) * 4
+                            + t.Distance * 0.1
+                    end
                 end
             end
             if C.SameFloorPriority and t.SameFloor then score = score - 25 end
@@ -786,10 +847,17 @@ local function AlignmentAngle(cam, pos)
     return math.deg(math.acos(math.clamp(cam.CFrame.LookVector:Dot(d.Unit), -1, 1)))
 end
 
+local function Humanized(pos)
+    if C.Humanize <= 0 then return pos end
+    local j = C.Humanize * 0.35
+    return pos + Vector3.new((math.random()*2-1)*j, (math.random()*2-1)*j, (math.random()*2-1)*j)
+end
+
 local function BeginAim(cam, pos, instant)
     if (not C.Aimbot and not C.AutoPlay) or not pos then return end
-    if instant or C.Smoothness <= 0.001 then SnapCamera(cam, pos); S.PendingAim = nil
-    else S.PendingAim = pos end
+    local target = Humanized(pos)
+    if instant or C.Smoothness <= 0.001 then SnapCamera(cam, target); S.PendingAim = nil
+    else S.PendingAim = target end
 end
 
 local function UpdateAim(cam)
@@ -932,6 +1000,314 @@ local function UpdateAutoFire(cam)
     end
 end
 
+local function UpdateTrigger(cam)
+    if not C.TriggerBot or C.AutoPlay or C.AutoFire then return end
+    if (UI.Menu and UI.Menu.Visible) or UIS:GetFocusedTextBox() then return end
+    local mpos = UIS:GetMouseLocation()
+    local best, bestD = nil, 12 + C.AimAlignment
+    for _, p in ipairs(Players:GetPlayers()) do
+        local t = ValidateTarget(p, cam, C.AutoFireFloorCheck, C.AutoFireWallCheck and not C.WallShoot)
+        if t and t.Distance <= C.AutoFireRange then
+            local sp, on = cam:WorldToViewportPoint(t.Position)
+            if on and sp.Z > 0 then
+                local d = (Vector2.new(sp.X, sp.Y) - mpos).Magnitude
+                if d < bestD then bestD, best = d, t end
+            end
+        end
+    end
+    if not best then return end
+    if os.clock() - S.LastFire < C.TriggerDelay/1000 then return end
+    if FireOnce(best) then
+        S.LastFire = os.clock(); S.FireCount = S.FireCount + 1
+        S.FireStatus = "Trigger: "..best.Player.DisplayName
+    end
+end
+
+-- ============================ AI LEARNING ============================
+
+local AI_DIR = "UniversalEA/ai"
+local LEARN_VER = 1
+
+local LSTR = {
+    Saved="Kaydedildi", Loaded="Yüklendi", NoFile="Bu oyun için AI dosyası yok", NoApi="Dosya API yok",
+    ReadFail="Okuma başarısız", Broken="Bozuk dosya", Version="Sürüm uyuşmuyor",
+    Empty="Boş", Invalid="Geçersiz veri", Merged="Birleştirildi",
+}
+
+local LEARN_EMPTY = {
+    Version = LEARN_VER, PlaceId = 0, GameName = "",
+    Global = {Attempts=0, Hits=0, Kills=0, Deaths=0},
+    Dist = {}, Weapon = {}, Wall = {}, Burst = {}, Peek = {}, Enemy = {},
+}
+
+local function DeepCopy(v)
+    if type(v) ~= "table" then return v end
+    local o = {}
+    for k, x in pairs(v) do o[k] = DeepCopy(x) end
+    return o
+end
+
+S.Learn = DeepCopy(LEARN_EMPTY)
+
+local function LearnKey()
+    local ok, id = pcall(function() return game.PlaceId end)
+    return tostring(ok and id or 0)
+end
+
+local function LBucket(tbl, key)
+    if not key then return nil end
+    local b = tbl[key]
+    if not b then b = {ok=0, fail=0}; tbl[key] = b end
+    return b
+end
+
+local function LRate(b)
+    if not b then return 0.5 end
+    local s, f = b.ok or 0, b.fail or 0
+    if s + f < 3 then return 0.5 end
+    return (s + 1) / (s + f + 2)
+end
+
+local function LBonus(b)
+    if not b or not C.AILearn then return 0 end
+    local r = LRate(b)
+    if r == 0.5 then return 0 end
+    return (r - 0.5) * 2 * C.AILearnStrength * 30
+end
+
+local function LBin(d)
+    return tostring(math.clamp(math.floor(d / 10) * 10, 0, 200))
+end
+
+local WCache = {T=-100, V=nil}
+local function LWeapon()
+    local now = os.clock()
+    if now - WCache.T < 0.5 then return WCache.V end
+    WCache.T = now
+    local v = "other"
+    local tool = EquippedTool()
+    if tool then
+        local n = tool.Name:lower()
+        for _, kw in ipairs(WEAPON_WORDS) do
+            if n:find(kw, 1, true) then v = kw; break end
+        end
+    end
+    WCache.V = v
+    return v
+end
+
+local function LWatch(t)
+    if not C.AILearn or not t then return end
+    local hum = t.Character and t.Character:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+    if AP.Watch and AP.Watch.UserId == t.Player.UserId then
+        AP.Watch.LastHealth = hum.Health
+        return
+    end
+    AP.Watch = {UserId=t.Player.UserId, Name=t.Player.Name, LastHealth=hum.Health,
+        Bin=LBin(t.Distance), Weapon=LWeapon(), Burst=math.floor(C.APBurst),
+        Wall=C.APWallMode, Fired=0}
+end
+
+local function LAttempt(t)
+    if not C.AILearn or not t then return end
+    LWatch(t)
+    local w = AP.Watch
+    if not w then return end
+    w.Fired = w.Fired + 1
+    S.Learn.Global.Attempts = S.Learn.Global.Attempts + 1
+    S.LearnDirty = true
+end
+
+local function LCredit(hit, kill)
+    local w = AP.Watch
+    if not w then return end
+    local g = S.Learn.Global
+    if hit then g.Hits = g.Hits + 1 end
+    if kill then g.Kills = g.Kills + 1 end
+    local good = hit and "ok" or "fail"
+    for _, pair in ipairs({{S.Learn.Dist, w.Bin}, {S.Learn.Burst, tostring(w.Burst)}}) do
+        local b = LBucket(pair[1], pair[2])
+        if b then b[good] = (b[good] or 0) + 1 end
+    end
+    local wb = LBucket(S.Learn.Weapon, w.Weapon)
+    if wb then wb[good] = (wb[good] or 0) + 1 end
+    if kill then
+        local eb = LBucket(S.Learn.Enemy, w.Name)
+        if eb then eb.ok = eb.ok + 1 end
+        local wlb = LBucket(S.Learn.Wall, w.Wall)
+        if wlb then wlb.ok = wlb.ok + 1 end
+    end
+    S.LearnDirty = true
+end
+
+local function LTrack(t)
+    if not C.AILearn then return end
+    local w = AP.Watch
+    if not w then return end
+    if t and t.Player.UserId == w.UserId then
+        local hum = t.Character and t.Character:FindFirstChildOfClass("Humanoid")
+        if not hum then AP.Watch = nil; return end
+        local hp = hum.Health
+        if hp <= 0 then
+            LCredit(true, true)
+            AP.Watch = nil
+        elseif hp < w.LastHealth - 0.5 and os.clock() - AP.LastShot < 1.5 then
+            LCredit(true, false)
+            w.LastHealth = hp
+        else
+            w.LastHealth = hp
+        end
+        return
+    end
+    if w.Fired >= 3 then
+        local p = Players:GetPlayerByUserId(w.UserId)
+        local hum = p and p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+        if not (hum and hum.Health > 0) then LCredit(false, false) end
+    end
+    AP.Watch = nil
+end
+
+local function LDeath()
+    if not C.AILearn then return end
+    S.Learn.Global.Deaths = S.Learn.Global.Deaths + 1
+    local w = AP.Watch
+    if w then
+        local wb = LBucket(S.Learn.Wall, w.Wall)
+        if wb then wb.fail = wb.fail + 1 end
+        local eb = LBucket(S.Learn.Enemy, w.Name)
+        if eb then eb.fail = eb.fail + 1 end
+    end
+    AP.Watch = nil
+    S.LearnDirty = true
+end
+
+local function LPeekStart()
+    if not C.AILearn or AP.PeekStart then return end
+    AP.PeekStart = os.clock()
+end
+
+local function LPeekEnd(ok)
+    if not AP.PeekStart then return end
+    local b = LBucket(S.Learn.Peek, "peek")
+    if b then b[ok and "ok" or "fail"] = (b[ok and "ok" or "fail"] or 0) + 1 end
+    AP.PeekStart = nil
+    S.LearnDirty = true
+end
+
+local function LearnTrim()
+    local n = 0
+    for _ in pairs(S.Learn.Enemy) do n = n + 1 end
+    if n <= 150 then return end
+    local list = {}
+    for k, v in pairs(S.Learn.Enemy) do
+        table.insert(list, {K=k, S=(v.ok or 0) + (v.fail or 0)})
+    end
+    table.sort(list, function(a, b) return a.S < b.S end)
+    for i = 1, math.min(50, #list) do S.Learn.Enemy[list[i].K] = nil end
+end
+
+local function LearnSanitize(d)
+    if type(d) ~= "table" or tonumber(d.Version or 0) ~= LEARN_VER then return false end
+    local out = DeepCopy(LEARN_EMPTY)
+    out.PlaceId = tonumber(d.PlaceId) or 0
+    out.GameName = tostring(d.GameName or "")
+    if type(d.Global) == "table" then
+        for k in pairs(LEARN_EMPTY.Global) do
+            out.Global[k] = math.clamp(math.floor(tonumber(d.Global[k]) or 0), 0, 1e9)
+        end
+    end
+    for _, name in ipairs({"Dist","Weapon","Wall","Burst","Peek","Enemy"}) do
+        local src = d[name]
+        if type(src) == "table" then
+            local n = 0
+            for k, v in pairs(src) do
+                if type(v) == "table" and n < 200 then
+                    n = n + 1
+                    out[name][tostring(k)] = {
+                        ok=math.clamp(math.floor(tonumber(v.ok) or 0), 0, 1e9),
+                        fail=math.clamp(math.floor(tonumber(v.fail) or 0), 0, 1e9)}
+                end
+            end
+        end
+    end
+    return true, out
+end
+
+local function LearnMerge(dst, src)
+    for k in pairs(dst.Global) do dst.Global[k] = dst.Global[k] + (src.Global[k] or 0) end
+    for _, name in ipairs({"Dist","Weapon","Wall","Burst","Peek","Enemy"}) do
+        for k, v in pairs(src[name]) do
+            local b = LBucket(dst[name], k)
+            b.ok = b.ok + (v.ok or 0)
+            b.fail = b.fail + (v.fail or 0)
+        end
+    end
+    LearnTrim()
+end
+
+local function LearnSave()
+    if not CAPS.fileapi then return false, LSTR.NoApi end
+    pcall(function() API("makefolder")("UniversalEA"); API("makefolder")(AI_DIR) end)
+    LearnTrim()
+    local payload = DeepCopy(S.Learn)
+    payload.PlaceId = tonumber(game.PlaceId) or 0
+    payload.GameName = tostring(game.Name)
+    local ok, err = pcall(function()
+        API("writefile")(AI_DIR.."/"..LearnKey()..".json", HttpService:JSONEncode(payload))
+    end)
+    if ok then S.LearnDirty = false; return true, LSTR.Saved end
+    return false, tostring(err)
+end
+
+local function LearnLoad()
+    if not CAPS.fileapi then return false, LSTR.NoApi end
+    local path = AI_DIR.."/"..LearnKey()..".json"
+    local ok, ex = pcall(function() return API("isfile")(path) end)
+    if not ok or not ex then return false, LSTR.NoFile end
+    local rok, raw = pcall(function() return API("readfile")(path) end)
+    if not rok then return false, LSTR.ReadFail end
+    local dok, data = pcall(function() return HttpService:JSONDecode(raw) end)
+    if not dok then return false, LSTR.Broken end
+    local sok, clean = LearnSanitize(data)
+    if not sok then return false, LSTR.Version end
+    S.Learn = clean
+    S.LearnDirty = false
+    return true, LSTR.Loaded
+end
+
+local function B64(s, enc)
+    local fn = API(enc and "base64_encode" or "base64_decode")
+    if fn then local ok, r = pcall(fn, s); if ok and type(r) == "string" then return r end end
+    return s
+end
+
+local function LearnExport()
+    local payload = DeepCopy(S.Learn)
+    payload.PlaceId = tonumber(game.PlaceId) or 0
+    payload.GameName = tostring(game.Name)
+    local ok, json = pcall(function() return HttpService:JSONEncode(payload) end)
+    if not ok then return nil end
+    return B64(json, true)
+end
+
+local function LearnImport(text)
+    if type(text) ~= "string" or #text < 10 then return false, LSTR.Empty end
+    local dok, data = pcall(function() return HttpService:JSONDecode(B64(text, false)) end)
+    if not dok then return false, LSTR.Invalid end
+    local sok, clean = LearnSanitize(data)
+    if not sok then return false, LSTR.Version end
+    LearnMerge(S.Learn, clean)
+    S.LearnDirty = true
+    return true, LSTR.Merged
+end
+
+local function LearnReset()
+    S.Learn = DeepCopy(LEARN_EMPTY)
+    AP.Watch, AP.PeekStart = nil, nil
+    S.LearnDirty = true
+end
+
 -- ============================ AUTO PLAY ============================
 
 local function APHumanoid()
@@ -954,6 +1330,7 @@ local function APReset()
     AP.PathBusy, AP.PauseReason, AP.Walking, AP.ChasePlayer = false, "", false, nil
     AP.StrafeDir, AP.StrafeFlip, AP.BurstLeft, AP.BurstEnd = 1, 0, nil, 0
     AP.LastSelect, AP.RecoverUntil, AP.RecoverDir = -100, 0, nil
+    AP.Watch, AP.PeekStart, AP.PatternPhase, AP.LastDodge = nil, nil, 0, -100
     AP.Status = "Auto Play: hazır"
 end
 
@@ -986,6 +1363,12 @@ local function APScore(t, root)
     if t.Visible then score = score + 65 end
     if t.SameFloor then score = score + 40 end
     score = score + (1 - math.clamp(APThreatAngle(t, root) / 180, 0, 1)) * 30
+    if C.AILearn then
+        score = score + LBonus(S.Learn.Dist[LBin(t.Distance)])
+        score = score + LBonus(S.Learn.Weapon[LWeapon()])
+        score = score + LBonus(S.Learn.Enemy[t.Player.Name])
+        score = score + (LRate(S.Learn.Peek.peek) - 0.5) * C.AILearnStrength * 12
+    end
     if AP.Target and AP.Target.Player == t.Player then score = score + C.APSwitchMargin end
     return score
 end
@@ -1129,25 +1512,70 @@ local function APShouldJump(root, hum)
     return true
 end
 
+local function APDodge(root, hum)
+    if not C.APDodge then return false end
+    if os.clock() - AP.LastDodge < 0.35 then return false end
+    local ok, parts = pcall(function()
+        return Workspace:GetPartBoundsInRadius(root.Position, 40, RayParams({LP.Character}))
+    end)
+    if not ok or not parts then return false end
+    for _, part in ipairs(parts) do
+        local v = part.AssemblyLinearVelocity
+        if v.Magnitude > 45 then
+            local rel = root.Position - part.Position
+            local m = rel.Magnitude
+            if m > 3 and m < 40 and v.Unit:Dot(rel.Unit) > 0.85 then
+                local right = Vector3.new(-rel.Unit.Z, 0, rel.Unit.X)
+                local dir = right:Dot(v) > 0 and -right or right
+                hum:Move(dir * math.min(hum.WalkSpeed, 20), false)
+                AP.Driving, AP.LastDodge = true, os.clock()
+                return true
+            end
+        end
+    end
+    return false
+end
+
 local function APCombatMove(t, hum, root, cam)
+    if APDodge(root, hum) then return end
     local flat = Vector3.new(t.Root.Position.X - root.Position.X, 0, t.Root.Position.Z - root.Position.Z)
     if flat.Magnitude < 0.1 then APStop(hum); return end
     local dir = flat.Unit
     local right = Vector3.new(-dir.Z, 0, dir.X)
     local move = Vector3.zero
-    if t.Distance > C.APStopDistance + 5 then move = move + dir end
-    if t.Distance < C.APKiteDist then move = move - dir end
     local hpRatio = hum.Health / math.max(hum.MaxHealth, 1)
-    if C.APRetreat and hpRatio * 100 <= C.APRetreatHP then move = move - dir * 1.4 end
+
+    if C.APCover and hpRatio * 100 <= C.APCoverHP then
+        move = move - dir * 1.5
+    else
+        if t.Distance > C.APStopDistance + 5 then move = move + dir end
+        if t.Distance < C.APKiteDist then move = move - dir end
+        if C.APRetreat and hpRatio * 100 <= C.APRetreatHP then move = move - dir * 1.4 end
+    end
+
     if C.APStrafe then
         local now = os.clock()
-        if now > (AP.StrafeFlip or 0) then
-            AP.StrafeDir = math.random() < 0.5 and -1 or 1
-            AP.StrafeFlip = now + 0.5 + math.random() * 1.1
+        if C.APStrafePattern == "ZIGZAG" then
+            if now > (AP.StrafeFlip or 0) then
+                AP.PatternPhase = (AP.PatternPhase or 0) + 1
+                AP.StrafeFlip = now + 0.45
+            end
+            if AP.PatternPhase % 2 == 0 then move = move + dir * 0.7 else move = move - dir * 0.7 end
+            AP.StrafeDir = AP.PatternPhase % 4 < 2 and 1 or -1
+        elseif C.APStrafePattern == "ORBIT" then
+            if now > (AP.StrafeFlip or 0) then
+                AP.StrafeDir = 1
+                AP.StrafeFlip = now + 2.5
+            end
+            move = move + dir * 0.35
+        else
+            if now > (AP.StrafeFlip or 0) then
+                AP.StrafeDir = math.random() < 0.5 and -1 or 1
+                AP.StrafeFlip = now + 0.5 + math.random() * 1.1
+            end
         end
         local side = right * (AP.StrafeDir or 1)
-        local ex = {LP.Character, t.Character}
-        local hit = Workspace:Raycast(root.Position + Vector3.new(0, 2, 0), side * 4, RayParams(ex))
+        local hit = Workspace:Raycast(root.Position + Vector3.new(0, 2, 0), side * 4, RayParams({LP.Character, t.Character}))
         if hit then
             AP.StrafeDir = -(AP.StrafeDir or 1)
             AP.StrafeFlip = now + 0.8
@@ -1155,6 +1583,7 @@ local function APCombatMove(t, hum, root, cam)
         end
         move = move + side * 0.9
     end
+
     if move.Magnitude < 0.05 then APStop(hum); return end
     hum:Move(move.Unit * math.min(hum.WalkSpeed, C.APStrafeSpeed + 6), false)
     AP.Driving = true
@@ -1177,7 +1606,14 @@ local function APWalk(t)
             AP.Walking = false
             return
         end
-        dest = APHasLOS(root, t) and t.Root.Position or APApproachPoint(t, root)
+        if APHasLOS(root, t) then
+            dest = t.Root.Position
+            LPeekEnd(true)
+        else
+            dest = APApproachPoint(t, root)
+            LPeekStart()
+            if AP.PeekStart and now - AP.PeekStart > 3 then LPeekEnd(false) end
+        end
     else
         if not AP.WanderPos or (root.Position - AP.WanderPos).Magnitude < 6
             or os.clock() - AP.LastWander > 8 then
@@ -1253,6 +1689,7 @@ local function APAttack(cam, t, aimPos)
     if FireOnce(t) then
         AP.LastAttack, AP.LastShot = now, now
         S.FireCount = S.FireCount + 1
+        LAttempt(t)
         if C.APBurst > 0 then
             AP.BurstLeft = math.max((AP.BurstLeft or 1) - 1, 0)
             if AP.BurstLeft <= 0 then AP.BurstEnd = now end
@@ -1289,12 +1726,16 @@ local function APReload()
     PressKey(Enum.KeyCode.R)
 end
 
-local function APPickupWord(pr)
+local function APPickupScore(pr)
     local s = (tostring(pr.ActionText).." "..tostring(pr.ObjectText)):lower()
-    for _, kw in ipairs(PICK_WORDS) do
-        if s:find(kw, 1, true) then return true end
+    local score = 1
+    for _, kw in ipairs(PICK_BEST) do
+        if s:find(kw, 1, true) then score = score + 4; break end
     end
-    return false
+    for _, kw in ipairs(PICK_WORDS) do
+        if s:find(kw, 1, true) then score = score + 2; break end
+    end
+    return score
 end
 
 local function APPickup(root)
@@ -1306,23 +1747,27 @@ local function APPickup(root)
         return Workspace:GetPartBoundsInRadius(root.Position, C.APPickupRange, RayParams({LP.Character}))
     end)
     if not ok or not parts then return end
+    local best, bestScore = nil, -1
     for _, part in ipairs(parts) do
         local pr = part:FindFirstChildWhichIsA("ProximityPrompt", true)
         if pr and pr.Enabled then
-            local last = AP.Prompts[pr]
-            if not last or os.clock() - last > 3 then
-                if C.APPickupMode == "HEPSI" or APPickupWord(pr) then
-                    AP.Prompts[pr] = os.clock()
-                    pcall(function()
-                        pr:InputHoldBegin()
-                        task.delay(math.max(pr.HoldDuration, 0.05) + 0.05, function()
-                            pcall(function() pr:InputHoldEnd() end)
-                        end)
-                    end)
-                end
-            end
+            local score = 1
+            if C.APPickupMode == "HEPSI" or APPickupScore(pr) > 1 then
+                score = C.APLootPriority and APPickupScore(pr) or 1
+            else score = 0 end
+            if score > bestScore then bestScore, best = score, pr end
         end
     end
+    if not best then return end
+    local last = AP.Prompts[best]
+    if last and os.clock() - last < 3 then return end
+    AP.Prompts[best] = os.clock()
+    pcall(function()
+        best:InputHoldBegin()
+        task.delay(math.max(best.HoldDuration, 0.05) + 0.05, function()
+            pcall(function() best:InputHoldEnd() end)
+        end)
+    end)
 end
 
 local function APEquip()
@@ -1414,6 +1859,7 @@ local function UpdateAutoPlay(cam)
     if not hum or not root or hum.Health <= 0 then
         AP.Status, AP.PauseReason = "Auto Play: ölü / karakter yok", "ölü"
         AP.Target, AP.Driving = nil, false
+        LDeath()
         APRespawn()
         return
     end
@@ -1427,6 +1873,7 @@ local function UpdateAutoPlay(cam)
 
     local manual = C.APManualOverride and APManual()
     local t = APUpdateTarget(cam)
+    LTrack(t)
 
     if manual then
         if AP.Driving then APRelease(hum, root); AP.Driving = false end
@@ -1609,15 +2056,24 @@ local function MakeESP(p)
     for i = 1, 4 do
         corners[i] = New("Frame", {BackgroundColor3=COLORS.Accent, BorderSizePixel=0, Visible=false}, folder)
     end
+    local bones = {}
+    for i = 1, 16 do
+        bones[i] = New("Frame", {AnchorPoint=Vector2.new(0.5,0.5), BackgroundColor3=COLORS.Text,
+            BorderSizePixel=0, Visible=false}, folder)
+    end
     local function Label(sz, col)
         return New("TextLabel", {BackgroundTransparency=1, TextColor3=col, TextStrokeTransparency=0.2,
             Font=Enum.Font.GothamBold, TextSize=sz, Text=""}, folder)
     end
     local hb = New("Frame", {BackgroundColor3=Color3.fromRGB(30,30,30), BorderSizePixel=0}, folder)
     S.Visuals[p] = {
-        Folder=folder, Box=box, Fill=fill, Stroke=stroke, Corners=corners,
+        Folder=folder, Box=box, Fill=fill, Stroke=stroke, Corners=corners, Bones=bones,
         Arrow=New("Frame", {AnchorPoint=Vector2.new(0.5,0.5), BackgroundColor3=COLORS.Accent,
             BorderSizePixel=0, Visible=false, Size=UDim2.fromOffset(0,0)}, folder),
+        HeadDot=New("Frame", {AnchorPoint=Vector2.new(0.5,0.5), BackgroundColor3=COLORS.Cyan,
+            BorderSizePixel=0, Visible=false, Size=UDim2.fromOffset(6,6)}, folder),
+        Snapline=New("Frame", {AnchorPoint=Vector2.new(0.5,0.5), BackgroundColor3=COLORS.Muted,
+            BorderSizePixel=0, Visible=false}, folder),
         Name=Label(12, COLORS.Text), Distance=Label(11, COLORS.Accent), Wall=Label(10, COLORS.Green),
         HealthBG=hb,
         HealthFill=New("Frame", {AnchorPoint=Vector2.new(0,1), Position=UDim2.fromScale(0,1),
@@ -1625,6 +2081,7 @@ local function MakeESP(p)
         Tracer=New("Frame", {AnchorPoint=Vector2.new(0.5,0.5), BackgroundColor3=COLORS.Accent,
             BorderSizePixel=0, Visible=false}, folder),
     }
+    Corner(S.Visuals[p].HeadDot, 99)
 end
 
 local function RemoveESP(p)
@@ -1636,6 +2093,31 @@ local function RemoveESP(p)
     if S.LockedPlayer == p then ClearLock("Oyuncu ayrıldı") end
     if AP.Target and AP.Target.Player == p then AP.Target = nil end
     if AP.ChasePlayer == p then AP.ChasePlayer = nil end
+end
+
+local function DrawBones(d, ch, cam)
+    local set = ch:FindFirstChild("UpperTorso") and BONES_R15 or BONES_R6
+    local i = 0
+    for _, pair in ipairs(set) do
+        local a, b = ch:FindFirstChild(pair[1]), ch:FindFirstChild(pair[2])
+        if a and b and a:IsA("BasePart") and b:IsA("BasePart") then
+            local pa, oa = cam:WorldToViewportPoint(a.Position)
+            local pb, ob = cam:WorldToViewportPoint(b.Position)
+            if oa and ob and pa.Z > 0 and pb.Z > 0 then
+                i = i + 1
+                local f = d.Bones[i]
+                if f then
+                    local va, vb = Vector2.new(pa.X, pa.Y), Vector2.new(pb.X, pb.Y)
+                    local dl = vb - va
+                    f.Visible = true
+                    f.Position = UDim2.fromOffset((va.X+vb.X)/2, (va.Y+vb.Y)/2)
+                    f.Size = UDim2.fromOffset(dl.Magnitude, 1)
+                    f.Rotation = math.deg(math.atan2(dl.Y, dl.X))
+                end
+            end
+        end
+    end
+    for j = i + 1, #d.Bones do d.Bones[j].Visible = false end
 end
 
 local function RenderESP(cam)
@@ -1673,11 +2155,26 @@ local function RenderESP(cam)
                                 d.Corners[i].Size = UDim2.fromOffset(s[3], s[4])
                             end
                         end
+                        if C.Skeleton then DrawBones(d, ch, cam)
+                        else for i = 1, #d.Bones do d.Bones[i].Visible = false end end
+                        if C.HeadDot and ch.Head then
+                            local hp2, ho = cam:WorldToViewportPoint(ch.Head.Position)
+                            d.HeadDot.Visible = ho and hp2.Z > 0
+                            if d.HeadDot.Visible then d.HeadDot.Position = UDim2.fromOffset(hp2.X, hp2.Y) end
+                        else d.HeadDot.Visible = false end
+                        if C.Snapline then
+                            d.Snapline.Visible = true
+                            d.Snapline.Position = UDim2.fromOffset(cx, (cy+h/2+vp.Y)/2)
+                            d.Snapline.Size = UDim2.fromOffset(1, vp.Y - (cy+h/2))
+                        else d.Snapline.Visible = false end
+                        local ts = C.TextScale and math.clamp(14 - dist/150, 8, 14) or 12
                         d.Name.Visible = C.Names
+                        d.Name.TextSize = ts
                         d.Name.Text = p.DisplayName
                         d.Name.Position = UDim2.fromOffset(cx-85, cy-h/2-25)
                         d.Name.Size = UDim2.fromOffset(170, 20)
                         d.Distance.Visible = C.Distance
+                        d.Distance.TextSize = math.max(ts - 2, 8)
                         d.Distance.Text = string.format("%.0f studs", dist)
                         d.Distance.Position = UDim2.fromOffset(cx-75, cy+h/2+3)
                         d.Distance.Size = UDim2.fromOffset(150, 18)
@@ -1687,7 +2184,10 @@ local function RenderESP(cam)
                         d.HealthBG.Size = UDim2.fromOffset(4, h)
                         d.HealthFill.Size = UDim2.fromScale(1, r)
                         d.HealthFill.BackgroundColor3 = Color3.fromRGB(math.floor(255*(1-r)), math.floor(255*r), 50)
-                        d.Stroke.Color = COLORS.Accent
+                        d.Stroke.Color = C.HealthColorBox
+                            and Color3.fromRGB(math.floor(255*(1-r)), math.floor(255*r), 60) or COLORS.Accent
+                        d.Stroke.Thickness = (S.LockedPlayer == p) and 3 or 1.5
+                        if C.HighlightLocked and S.LockedPlayer == p then d.Stroke.Color = COLORS.Cyan end
                         d.Wall.Visible = C.WallDetection and C.WallInfo
                         if C.WallDetection then
                             local part = GetAimPart(ch, root)
@@ -1697,8 +2197,6 @@ local function RenderESP(cam)
                             d.Wall.Position = UDim2.fromOffset(cx-125, cy+h/2+21)
                             d.Wall.Size = UDim2.fromOffset(250, 20)
                             if C.PenetrationIndicator then d.Stroke.Color = col end
-                            if C.WallShoot and info.Blocked and info.Known
-                                and info.Thickness <= C.WallShootDepth then d.Stroke.Color = COLORS.Cyan end
                         end
                         d.Tracer.Visible = false
                         if C.Tracers then
@@ -1721,7 +2219,9 @@ local function RenderESP(cam)
                             d.Box.Visible, d.Fill.Visible = false, false
                             d.Name.Visible, d.Distance.Visible, d.HealthBG.Visible = false, false, false
                             d.Wall.Visible, d.Tracer.Visible = false, false
+                            d.HeadDot.Visible, d.Snapline.Visible = false, false
                             for i = 1, 4 do d.Corners[i].Visible = false end
+                            for i = 1, #d.Bones do d.Bones[i].Visible = false end
                             d.Arrow.Visible = true
                             d.Arrow.Size = UDim2.fromOffset(0, 14)
                             d.Arrow.Position = UDim2.fromOffset(center.X + math.sin(ang)*rr, center.Y - math.cos(ang)*rr)
@@ -1776,6 +2276,8 @@ local function ApplyConfig(data)
     if not table.find({"SAVAS","GEZ","KARMA"}, v.APMode) then v.APMode = "SAVAS" end
     if not table.find({"ESYA","HEPSI"}, v.APPickupMode) then v.APPickupMode = "ESYA" end
     if not table.find({"KAPALI","YUMUSAK","SERT"}, v.APWallMode) then v.APWallMode = "SERT" end
+    if not table.find({"SIDE","ZIGZAG","ORBIT"}, v.APStrafePattern) then v.APStrafePattern = "SIDE" end
+    if not table.find({"CROSSHAIR","DISTANCE","HEALTH","THREAT"}, v.AimPriority) then v.AimPriority = "CROSSHAIR" end
     if not CAPS.mouserel and v.AimMethod == "MOUSEDELTA" then v.AimMethod = "CAMERA" end
     if not CAPS.hookmm and v.GodmodeMethod ~= "HEARTBEAT" then v.GodmodeMethod = "HEARTBEAT" end
     for k, val in pairs(v) do C[k] = val end
@@ -1797,6 +2299,7 @@ local function SaveConfig(name)
     local ok, err = pcall(function()
         API("writefile")(CFG_FOLDER.."/"..SafeName(name)..".json", HttpService:JSONEncode(data))
     end)
+    if ok then S.LastProfile = SafeName(name) end
     return ok, ok and ("Kaydedildi: "..SafeName(name)) or tostring(err)
 end
 
@@ -1807,7 +2310,23 @@ local function LoadConfig(name)
     if not ok or not ex then return false, "Config yok" end
     local rok, data = pcall(function() return HttpService:JSONDecode(API("readfile")(path)) end)
     if not rok or not ApplyConfig(data) then return false, "Bozuk config" end
+    S.LastProfile = SafeName(name)
     return true, "Yüklendi: "..SafeName(name)
+end
+
+local function ShareConfig()
+    local data = {}
+    for k in pairs(DEFAULTS) do data[k] = C[k] end
+    local ok, json = pcall(function() return HttpService:JSONEncode(data) end)
+    if not ok then return nil end
+    return B64(json, true)
+end
+
+local function ImportConfig(code)
+    if type(code) ~= "string" or #code < 10 then return false, "Boş kod" end
+    local dok, data = pcall(function() return HttpService:JSONDecode(B64(code, false)) end)
+    if not dok or not ApplyConfig(data) then return false, "Geçersiz kod" end
+    return true, "Config içe aktarıldı"
 end
 
 -- ============================ GODMODE ============================
@@ -1911,7 +2430,6 @@ local function InstallHooks()
                 if C.BypassBlockKick then return end
                 return oldNC(self, ...)
             end
-            -- orijinal ÖNCE: namecall metodu ezilmesin
             if m == "Raycast" or m == "Spherecast" then
                 local result = oldNC(self, ...)
                 if C.WallShoot and C.WallShootMode ~= "REMOTE" and not S.InRay and not S.NoWallPass then
@@ -2056,7 +2574,7 @@ local GUI = New("ScreenGui", {Name="UEA_"..tostring(math.random(100000,999999)),
 
 UI.Overlay = New("Frame", {Name="Overlay", Size=UDim2.fromScale(1,1), BackgroundTransparency=1, BorderSizePixel=0, Active=false}, GUI)
 
-UI.Menu = New("Frame", {Name="Settings", Size=UDim2.fromOffset(660,540), Position=UDim2.new(0.5,-330,0.5,-270),
+UI.Menu = New("Frame", {Name="Settings", Size=UDim2.fromOffset(660,600), Position=UDim2.new(0.5,-330,0.5,-300),
     BackgroundColor3=COLORS.Background, BorderSizePixel=0, Active=true}, GUI)
 Corner(UI.Menu, 12); Stroke(UI.Menu, COLORS.Accent, 1.3)
 
@@ -2067,11 +2585,11 @@ local Brand = New("TextLabel", {Position=UDim2.fromOffset(12,10), Size=UDim2.fro
     BackgroundTransparency=1, Text="UNIVERSAL EA", TextColor3=COLORS.Text,
     Font=Enum.Font.GothamBold, TextSize=15, TextXAlignment=Enum.TextXAlignment.Left, Active=true}, Sidebar)
 New("TextLabel", {Position=UDim2.fromOffset(12,34), Size=UDim2.fromOffset(148,16), BackgroundTransparency=1,
-    Text="v19 | tam tarama", TextColor3=COLORS.Muted, Font=Enum.Font.Gotham, TextSize=10,
+    Text="v20 | AI öğrenmeli", TextColor3=COLORS.Muted, Font=Enum.Font.Gotham, TextSize=10,
     TextXAlignment=Enum.TextXAlignment.Left}, Sidebar)
 
 UI.Content = New("Frame", {Position=UDim2.fromOffset(182,12), Size=UDim2.new(1,-194,1,-24), BackgroundTransparency=1}, UI.Menu)
-UI.TabOrder = {"Aimbot","ESP","Wall Shoot","Wall","360 Scan","Floor","Auto Fire","Auto Play","RakNet","Gamepad","Bypass","Teshis","Config"}
+UI.TabOrder = {"Aimbot","ESP","Wall Shoot","Wall","360 Scan","Floor","Auto Fire","Auto Play","AI Ogrenme","RakNet","Gamepad","Bypass","Teshis","Config"}
 
 UI.SelectTab = function(name)
     for k, p in pairs(UI.Tabs) do p.Visible = k == name end
@@ -2185,7 +2703,6 @@ local function TextInput(p, def, ph)
     return b
 end
 
--- rapor
 UI.Report = New("Frame", {Name="Report", Size=UDim2.fromOffset(560,400), Position=UDim2.new(0.5,-280,0.5,-200),
     BackgroundColor3=COLORS.Background, BorderSizePixel=0, Active=true, ZIndex=50}, GUI)
 Corner(UI.Report, 12); Stroke(UI.Report, COLORS.Accent, 1.4)
@@ -2248,7 +2765,10 @@ Toggle(A, "FOV göster", "ShowFOV")
 Toggle(A, "Görüş kontrolü", "VisibleCheck")
 Toggle(A, "Hareket tahmini", "Prediction")
 Cycle(A, "Nişan noktası", "AimPart", AIM_FALLBACK)
+Toggle(A, "Görünür noktayı seç", "AutoAimPart")
+Cycle(A, "Hedef önceliği", "AimPriority", {"CROSSHAIR","DISTANCE","HEALTH","THREAT"})
 Slider(A, "Yumuşatma", "Smoothness", 0, 1, 2)
+Slider(A, "İnsanlaştırma", "Humanize", 0, 1, 2)
 Slider(A, "FOV", "FOV", 30, 500, 0)
 Slider(A, "Nişan offseti", "AimOffset", -5, 15, 1)
 Slider(A, "Hitbox genişletme", "HitboxExpand", 0, 3, 1)
@@ -2256,6 +2776,9 @@ Section(A, "Mermi Tahmini")
 Slider(A, "Mermi hızı", "ProjectileSpeed", 50, 1500, 0)
 Slider(A, "Yerçekimi telafisi", "GravityCompensation", 0, 2, 2)
 Slider(A, "Tahmin gücü", "PredictionStrength", 0, 2, 2)
+Section(A, "Trigger Bot")
+Toggle(A, "Trigger bot", "TriggerBot")
+Slider(A, "Trigger gecikmesi", "TriggerDelay", 0, 300, 0)
 Section(A, "ESP Kilit")
 Toggle(A, "Kutuya tıklayınca kilitle", "ESPClickLock")
 Cycle(A, "Nişan metodu", "AimMethod", {"CAMERA","MOUSEDELTA"},
@@ -2264,8 +2787,6 @@ Slider(A, "Mouse hassasiyeti", "MouseSensitivity", 0.1, 5, 2)
 Slider(A, "Kutu dolgusu", "LockBoxPadding", 0, 30, 0)
 UI.LockStatus = Info(A, 44)
 UI.LockStatus.Text = "Kilit: yok — bir ESP kutusuna tıkla"
-local lockInfo = Info(A, 56)
-lockInfo.Text = "CAMERA kameraya yazar. MOUSEDELTA mousemoverel kullanır, LockCenter'da CAMERA'ya düşer."
 
 local E = T.ESP
 Section(E, "ESP")
@@ -2274,6 +2795,12 @@ Toggle(E, "Kutu", "Box")
 Toggle(E, "Kutu dolgusu", "FilledBox")
 Cycle(E, "Kutu stili", "BoxStyle", {"FULL","CORNER"})
 Toggle(E, "Ekran dışı ok", "OffscreenArrow")
+Toggle(E, "İskelet", "Skeleton")
+Toggle(E, "Kafa noktası", "HeadDot")
+Toggle(E, "Snapline", "Snapline")
+Toggle(E, "Kilitli hedefi vurgula", "HighlightLocked")
+Toggle(E, "Can rengi kutu", "HealthColorBox")
+Toggle(E, "Mesafeye göre yazı", "TextScale")
 Toggle(E, "İsim", "Names")
 Toggle(E, "Mesafe", "Distance")
 Toggle(E, "Can barı", "Health")
@@ -2281,7 +2808,7 @@ Toggle(E, "Tracer", "Tracers")
 Toggle(E, "Takım kontrolü", "TeamCheck")
 Cycle(E, "Takım modu", "TeamMode", {"AUTO","STRICT","OFF"})
 Slider(E, "Maksimum mesafe", "MaxDistance", 100, 5000, 0)
-local teamInfo = Info(E, 54)
+local teamInfo = Info(E, 44)
 teamInfo.Text = "AUTO: tek takım veya çoğunluk aynı takımdaysa kapanır. STRICT: her zaman. OFF: herkes düşman."
 
 local W = T["Wall Shoot"]
@@ -2292,8 +2819,10 @@ end)
 Cycle(W, "Mod", "WallShootMode", {"RAYCAST","REMOTE","BOTH"})
 Slider(W, "Maksimum geçiş derinliği", "WallShootDepth", 5, 200, 0)
 Toggle(W, "Kutu rengi göstergesi", "WallShootIndicator")
-local wsInfo = Info(W, 140)
-wsInfo.Text = "RAYCAST: oyunun client ışınlarını duvardan geçirir. REMOTE: FireServer hit/yön argümanını hedefe çevirir. BOTH: ikisi. Kilit şart değil, kamera yönündeki en yakın düşman kullanılır."
+Toggle(W, "Materyal maliyeti", "WallMaterialCost")
+Toggle(W, "Sadece bilinen materyal", "WallWhitelist")
+local wsInfo = Info(W, 110)
+wsInfo.Text = "RAYCAST: client ışınlarını duvardan geçirir. REMOTE: FireServer argümanını hedefe çevirir. Materyal maliyeti metal/betonu pahalı sayar, camı ucuz. Derinlik aşılırsa geçiş yapılmaz."
 wsInfo.TextColor3 = COLORS.Muted
 UI.WSStatus = Info(W, 40)
 UI.WSStatus.Text = "Geçiş: 0 | Remote: 0"
@@ -2326,31 +2855,16 @@ Slider(WL, "Min kalınlık (0 = hepsi)", "WallMinThickness", 0, 2, 2)
 Slider(WL, "Saydamlık limiti", "WallTransparencyLimit", 0.5, 1, 2)
 Slider(WL, "İnce duvar eşiği", "PenetrationLimit", 0, 20, 1)
 Slider(WL, "Min duvar mesafesi", "MinWallDistance", 0, 15, 1)
-local wallInfoTxt = Info(WL, 110)
-wallInfoTxt.Text = "Her hedef 4 gövde bölgesinden ve çevresinden örneklenir. Oranın altında kalan hedef 'duvar arkası' sayılır. Saydamlık limitinin üstündeki parçalar ışını durdurmaz, arkasındaki duvar aranır. Min kalınlık 0 ise tel/çit bile engel sayılır."
-wallInfoTxt.TextColor3 = COLORS.Muted
 Button(WL, "HER ŞEYİ ALGILA (SERT)", function()
-    C.APWallMode = "SERT"
-    C.WallSamples = 6
-    C.WallVisibleRatio = 0.5
-    C.WallMinThickness = 0
-    C.WallTransparencyLimit = 1
-    C.WallIgnoreDecor = false
-    C.WallSpherecast = true
-    C.MinWallDistance = 1
-    C.APWallCheck = true
-    table.clear(S.WallCache)
-    for _, r in ipairs(S.Refresh) do r() end
+    C.APWallMode = "SERT"; C.WallSamples = 6; C.WallVisibleRatio = 0.5
+    C.WallMinThickness = 0; C.WallTransparencyLimit = 1; C.WallIgnoreDecor = false
+    C.WallSpherecast = true; C.MinWallDistance = 1; C.APWallCheck = true
+    table.clear(S.WallCache); for _, r in ipairs(S.Refresh) do r() end
 end)
 Button(WL, "YUMUŞAĞA DÖN", function()
-    C.APWallMode = "YUMUSAK"
-    C.WallSamples = 4
-    C.WallVisibleRatio = 0.35
-    C.WallMinThickness = 0.5
-    C.WallTransparencyLimit = 0.95
-    C.MinWallDistance = 4
-    table.clear(S.WallCache)
-    for _, r in ipairs(S.Refresh) do r() end
+    C.APWallMode = "YUMUSAK"; C.WallSamples = 4; C.WallVisibleRatio = 0.35
+    C.WallMinThickness = 0.5; C.WallTransparencyLimit = 0.95; C.MinWallDistance = 4
+    table.clear(S.WallCache); for _, r in ipairs(S.Refresh) do r() end
 end)
 
 local SC = T["360 Scan"]
@@ -2407,6 +2921,7 @@ Toggle(APT, "Otomatik şarjör (R)", "APReload")
 Toggle(APT, "Otomatik silah kuşan", "APEquip")
 Toggle(APT, "Otomatik eşya topla", "APPickup")
 Cycle(APT, "Toplama filtresi", "APPickupMode", {"ESYA","HEPSI"})
+Toggle(APT, "Toplama önceliği", "APLootPriority")
 Toggle(APT, "Otomatik respawn", "APRespawn")
 Toggle(APT, "Anti-AFK", "AntiAFK")
 Section(APT, "Kararlılık")
@@ -2418,11 +2933,15 @@ Slider(APT, "Hedef değişim marjı", "APSwitchMargin", 0, 200, 0)
 Slider(APT, "Hedef tutma süresi", "APSwitchTime", 0.2, 5, 2)
 Section(APT, "Savaş Hareketi")
 Toggle(APT, "Ateş ederken yan kayma", "APStrafe")
+Cycle(APT, "Yan kayma deseni", "APStrafePattern", {"SIDE","ZIGZAG","ORBIT"})
+Toggle(APT, "Mermi kaçırma", "APDodge")
 Toggle(APT, "Duvar kenarından bak", "APPeek")
 Toggle(APT, "Savaş hareketi", "APCombatMove")
+Toggle(APT, "Siper al", "APCover")
 Toggle(APT, "Can azalınca geri çekil", "APRetreat")
 Slider(APT, "Yan kayma hızı", "APStrafeSpeed", 0, 30, 0)
 Slider(APT, "Mesafe koruma", "APKiteDist", 5, 60, 0)
+Slider(APT, "Siper canı", "APCoverHP", 5, 90, 0)
 Slider(APT, "Geri çekilme canı", "APRetreatHP", 5, 90, 0)
 Slider(APT, "Nişan öngörüsü", "APLead", 0, 2, 2)
 Slider(APT, "Bakış mesafesi", "APPeekDist", 3, 25, 0)
@@ -2436,8 +2955,8 @@ Slider(APT, "Durma mesafesi", "APStopDistance", 3, 80, 0)
 Slider(APT, "Yol yenileme", "APRepath", 0.1, 2, 2)
 Slider(APT, "Şarjör aralığı", "APReloadInterval", 0.5, 10, 2)
 Slider(APT, "Eşya menzili", "APPickupRange", 5, 80, 0)
-local apInfo = Info(APT, 130)
-apInfo.Text = "Hedefler mesafe, düşük can, görüş, aynı kat ve sana nişan alma derecesine göre puanlanır; en yakın değil gerçek tehdit seçilir. Savaş hareketi yan kayar ve mesafe bandını korur; peek duvara yapışmak yerine görüş açan en yakın noktaya yürür. Duvar kontrolü: SERT = oran eşiğinin altındaki hedefe ateş etmez, YUMUSAK = tek açık nokta yeter, KAPALI = hiç bakmaz. Manuel kontrolde WASD'ye bastığın an AI çekilir, bırakınca 1.2 sn sonra devam eder."
+local apInfo = Info(APT, 100)
+apInfo.Text = "Hedefler mesafe, can, görüş, kat ve tehdide göre puanlanır. Yan kayma deseni ZIGZAG ileri-geri, ORBIT sürekli yaklaşarak döner. Mermi kaçırma yaklaşan hızlı parçalardan yana kayar. Siper canın eşiğin altına inince geri çekilir."
 apInfo.TextColor3 = COLORS.Muted
 UI.APStatus = Info(APT, 46)
 UI.APStatus.Text = "Auto Play: KAPALI"
@@ -2453,36 +2972,81 @@ Button(APT, "TEST / TEŞHİS", function()
     local chase = cam and APUpdateTarget(cam)
     local fireT = (chase and cam) and ValidateTarget(chase.Player, cam, C.APFloorCheck,
         C.APWallMode ~= "KAPALI" and not C.WallShoot)
-    local near, dists = 0, {}
-    if cam and root then
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= LP then
-                local _, _, r2 = GetData(p)
-                if r2 then
-                    local d = (r2.Position - root.Position).Magnitude
-                    if d <= C.APRange then
-                        near = near + 1
-                        if #dists < 6 then table.insert(dists, string.format("%s:%.0f", p.Name, d)) end
-                    end
-                end
-            end
-        end
-    end
     local scanTxt = "yok"
     if chase and cam then
         local d = WallScan(chase.Player, chase.Character, chase.Part, cam)
         scanTxt = string.format("%d/%d açık (%.2f)", d.Clear, d.Total, d.Ratio)
     end
     UI.APTest.Text = string.format(
-        "AutoPlay=%s | Mod=%s | Menü=%s | TextBox=%s | Manuel=%s\nKarakter=%s Humanoid=%s Root=%s | WS=%.1f\nMenzildeki düşman=%d %s\nKovalama=%s | Ateş=%s | Tarama=%s\nPath=%s | Duraklatma=%s",
-        tostring(C.AutoPlay), tostring(C.APMode), tostring(UI.Menu.Visible), tostring(UIS:GetFocusedTextBox() ~= nil),
-        tostring(APManual()),
-        tostring(ch ~= nil), tostring(hum ~= nil), tostring(root ~= nil), hum and hum.WalkSpeed or -1,
-        near, #dists > 0 and ("["..table.concat(dists, ", ").."]") or "",
+        "AutoPlay=%s | Mod=%s | Menü=%s | Manuel=%s\nKarakter=%s Root=%s | WS=%.1f\nKovalama=%s | Ateş=%s | Tarama=%s\nPath=%s | Duraklatma=%s",
+        tostring(C.AutoPlay), tostring(C.APMode), tostring(UI.Menu.Visible), tostring(APManual()),
+        tostring(ch ~= nil), tostring(root ~= nil), hum and hum.WalkSpeed or -1,
         chase and chase.Player.Name or "yok", fireT and fireT.Player.Name or "yok", scanTxt,
         AP.Path and (#AP.Path.." waypoint, idx "..AP.Index) or "yok",
         AP.PauseReason ~= "" and AP.PauseReason or "yok")
     UI.APTest.TextColor3 = fireT and COLORS.Green or COLORS.Yellow
+end)
+
+local AI = T["AI Ogrenme"]
+Section(AI, "AI Öğrenme")
+UI.AIBox = Info(AI, 92)
+UI.AIBox.Text = "Henüz öğrenme yok."
+UI.AILog = Info(AI, 100)
+UI.AILog.TextSize = 10
+UI.AILog.Text = "-"
+local function AIRefresh()
+    local g = S.Learn.Global
+    local rate = g.Attempts > 0 and (g.Hits / g.Attempts * 100) or 0
+    local dn, en, wn = 0, 0, 0
+    for _ in pairs(S.Learn.Dist) do dn = dn + 1 end
+    for _ in pairs(S.Learn.Enemy) do en = en + 1 end
+    for _ in pairs(S.Learn.Weapon) do wn = wn + 1 end
+    UI.AIBox.Text = string.format("Yer: %s | %s\nDeneme: %d | İsabet: %d (%.0f%%) | Öldürme: %d | Ölüm: %d\nMesafe bandı: %d | Düşman: %d | Silah: %d",
+        tostring(game.PlaceId), tostring(game.Name):sub(1, 22), g.Attempts, g.Hits, rate,
+        g.Kills, g.Deaths, dn, en, wn)
+    UI.AIBox.TextColor3 = g.Attempts > 0 and COLORS.Cyan or COLORS.Muted
+end
+table.insert(S.Refresh, AIRefresh); AIRefresh()
+Toggle(AI, "Öğrenme açık", "AILearn")
+Toggle(AI, "Otomatik kaydet", "AILearnSave")
+Slider(AI, "Öğrenme gücü", "AILearnStrength", 0, 3, 2)
+Button(AI, "EN İYİ ÖĞRENMELER", function()
+    local rows = {}
+    for k, v in pairs(S.Learn.Dist) do
+        if (v.ok or 0) + (v.fail or 0) >= 3 then
+            table.insert(rows, {K=k.." stud", R=LRate(v), N=(v.ok or 0)+(v.fail or 0)})
+        end
+    end
+    for k, v in pairs(S.Learn.Weapon) do
+        if (v.ok or 0) + (v.fail or 0) >= 3 then
+            table.insert(rows, {K=k, R=LRate(v), N=(v.ok or 0)+(v.fail or 0)})
+        end
+    end
+    table.sort(rows, function(a, b) return a.R > b.R end)
+    if #rows == 0 then UI.AILog.Text = "Yeterli örnek yok." return end
+    local l = {}
+    for i = 1, math.min(#rows, 12) do
+        table.insert(l, string.format("%s | %.0f%% | %d", rows[i].K, rows[i].R*100, rows[i].N))
+    end
+    UI.AILog.Text = table.concat(l, "\n")
+end)
+Button(AI, "ŞİMDİ KAYDET", function() local ok, m = LearnSave(); UI.AILog.Text = m; AIRefresh() end)
+Button(AI, "YÜKLE", function() local ok, m = LearnLoad(); UI.AILog.Text = m; AIRefresh() end)
+local aiCode = TextInput(AI, "", "Dışa/içe aktarma kodu")
+Button(AI, "DIŞA AKTAR", function()
+    local code = LearnExport()
+    if not code then UI.AILog.Text = "Dışa aktarma başarısız"; return end
+    aiCode.Text = code
+    local cb = API("setclipboard")
+    if cb then pcall(cb, code) end
+    UI.AILog.Text = string.format("%d karakter dışa aktarıldı", #code)
+end)
+Button(AI, "İÇE AKTAR", function()
+    local ok, m = LearnImport(aiCode.Text)
+    UI.AILog.Text = m; AIRefresh()
+end)
+Button(AI, "HAFIZAYI SIFIRLA", function()
+    LearnReset(); UI.AILog.Text = "Hafıza temizlendi"; AIRefresh()
 end)
 
 local RK = T.RakNet
@@ -2521,8 +3085,7 @@ Button(RK, "GODMODE KAYDI", function()
     if #S.GodmodeLog == 0 then UI.GodLog.Text = "Kayıt yok."; return end
     local l = {}
     for i = math.max(1, #S.GodmodeLog-14), #S.GodmodeLog do
-        local e = S.GodmodeLog[i]
-        table.insert(l, string.format("t=%.1f [%s]", e.Time, e.Method))
+        table.insert(l, string.format("t=%.1f [%s]", S.GodmodeLog[i].Time, S.GodmodeLog[i].Method))
     end
     UI.GodLog.Text = table.concat(l, "\n")
 end)
@@ -2650,7 +3213,9 @@ end)
 
 local DG = T.Teshis
 Section(DG, "Neden çalışmıyor")
-UI.DiagBox = Info(DG, 260)
+UI.PerfBox = Info(DG, 46)
+UI.PerfBox.Text = "FPS: - | Ping: - | Remote: 0 | Render hatası: 0"
+UI.DiagBox = Info(DG, 240)
 UI.DiagBox.TextSize = 10
 UI.DiagBox.Text = "ÇALIŞTIR'a bas, çalışmayan oyunda çalıştır."
 Button(DG, "ÇALIŞTIR", function()
@@ -2658,12 +3223,12 @@ Button(DG, "ÇALIŞTIR", function()
     local function L(ok, t) table.insert(out, (ok and "[OK]   " or "[FAIL] ")..t) end
     local cam = Workspace.CurrentCamera
     L(cam ~= nil, "CurrentCamera")
-    L(cam and cam.Parent ~= nil, "Camera parent: "..tostring(cam and cam.Parent and cam.Parent.Name))
-    L(cam and cam.ViewportSize.X > 0, "Viewport: "..tostring(cam and cam.ViewportSize))
+    L(cam and cam.Parent ~= nil, "Camera parent")
+    L(cam and cam.ViewportSize.X > 0, "Viewport")
     L(cam and cam.CameraType ~= Enum.CameraType.Scriptable, "CameraType: "..tostring(cam and cam.CameraType.Name))
     L(C.ESP, "C.ESP"); L(C.Aimbot, "C.Aimbot")
     L(S.RenderErrors == 0, "Render hatası: "..tostring(S.RenderErrors))
-    L(GUI.Parent ~= nil, "GUI parent: "..tostring(GUI.Parent and GUI.Parent.Name))
+    L(GUI.Parent ~= nil, "GUI parent")
     L(S.GodmodeHooked, "Hook kurulu")
     L(not Workspace.StreamingEnabled, "Streaming: "..tostring(Workspace.StreamingEnabled))
     if cam then
@@ -2674,40 +3239,23 @@ Button(DG, "ÇALIŞTIR", function()
         L((cam.CFrame.LookVector - target.LookVector).Magnitude < 0.05, "Kamera yazımı kalıcı")
         cam.CFrame = before
     end
-    local total, wc, wh, wr, en, inR, onS, clear = 0,0,0,0,0,0,0,0
+    local total, en, clear = 0, 0, 0
     local blocker = "yok"
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LP then
             total = total + 1
-            local ch = p.Character
-            if ch then
-                wc = wc + 1
-                if ch:FindFirstChildOfClass("Humanoid") then wh = wh + 1 end
-                if ch:FindFirstChild("HumanoidRootPart") or ch.PrimaryPart then wr = wr + 1 end
-                if IsEnemy(p) then en = en + 1 end
-                local c2, _, r2 = GetData(p)
-                if c2 and r2 and cam and (r2.Position-cam.CFrame.Position).Magnitude <= C.MaxDistance then
-                    inR = inR + 1
-                    local part = GetAimPart(c2, r2)
-                    local sp, on = cam:WorldToViewportPoint(part.Position)
-                    if on and sp.Z > 0 then onS = onS + 1 end
-                    local o = cam.CFrame.Position
-                    local hit = Workspace:Raycast(o, part.Position-o, RayParams(CameraExcludes(cam)))
-                    if not hit then clear = clear + 1
-                    elseif blocker == "yok" then
-                        blocker = string.format("%s T=%.2f", hit.Instance.Name, hit.Instance.Transparency)
-                    end
-                end
+            local c2, _, r2 = GetData(p)
+            if c2 and r2 and IsEnemy(p) then
+                en = en + 1
+                local part = GetAimPart(c2, r2)
+                local hit = Workspace:Raycast(cam.CFrame.Position, part.Position-cam.CFrame.Position, RayParams(CameraExcludes(cam)))
+                if not hit then clear = clear + 1
+                elseif blocker == "yok" then blocker = hit.Instance.Name end
             end
         end
     end
     L(total > 0, "Oyuncu: "..total)
-    L(wc > 0, "Character: "..wc)
-    L(wh > 0, "Humanoid: "..wh)
-    L(wr > 0, "Root: "..wr)
     L(en > 0, "Düşman: "..en)
-    L(inR > 0, "Menzil içi: "..inR)
-    L(onS > 0, "Ekranda: "..onS)
     L(clear > 0, "Işın temiz: "..clear.." | engel: "..blocker)
     UI.DiagBox.Text = table.concat(out, "\n")
     UI.DiagBox.TextColor3 = COLORS.Cyan
@@ -2726,6 +3274,19 @@ UI.CfgStatus = New("TextLabel", {Size=UDim2.new(1,-10,0,44), BackgroundTranspare
 local function CfgMsg(ok, m) UI.CfgStatus.Text, UI.CfgStatus.TextColor3 = m, ok and COLORS.Green or COLORS.Red end
 Button(CF, "KAYDET", function() local ok, m = SaveConfig(cfgName.Text); CfgMsg(ok, m) end)
 Button(CF, "YÜKLE", function() local ok, m = LoadConfig(cfgName.Text); CfgMsg(ok, m) end)
+Toggle(CF, "Son config'i açılışta yükle", "AutoLoadLast")
+local shareBox = TextInput(CF, "", "Config paylaşım kodu")
+Button(CF, "CONFIG DIŞA AKTAR", function()
+    local code = ShareConfig()
+    if not code then CfgMsg(false, "Dışa aktarma başarısız"); return end
+    shareBox.Text = code
+    local cb = API("setclipboard")
+    if cb then pcall(cb, code) end
+    CfgMsg(true, string.format("%d karakter kopyalandı", #code))
+end)
+Button(CF, "CONFIG İÇE AKTAR", function()
+    local ok, m = ImportConfig(shareBox.Text); CfgMsg(ok, m)
+end)
 Button(CF, "VARSAYILANA DÖN", function() ApplyConfig(DEFAULTS); CfgMsg(true, "Varsayılanlar") end)
 
 -- ============================ DRAG ============================
@@ -2814,6 +3375,12 @@ RunService:BindToRenderStep(RENDER_ID, Enum.RenderPriority.Camera.Value + 1, fun
     local cam = Workspace.CurrentCamera
     if not cam then return end
     local vp = cam.ViewportSize
+    local now = os.clock()
+    if S.LastFrame > 0 then
+        local dt = now - S.LastFrame
+        if dt > 0 then S.Fps = math.floor(0.9 * (S.Fps or 60) + 0.1 * (1 / dt)) end
+    end
+    S.LastFrame = now
     S.PlayerList = Players:GetPlayers()
     FOVCircle.Visible = C.ShowFOV and C.Aimbot
     FOVCircle.Position = UDim2.fromOffset(vp.X/2, vp.Y/2)
@@ -2835,7 +3402,6 @@ RunService:BindToRenderStep(RENDER_ID, Enum.RenderPriority.Camera.Value + 1, fun
         UI.LockStatus.Text = "Kilit: yok"..(S.LockLostReason ~= "" and (" ("..S.LockLostReason..")") or "")
         UI.LockStatus.TextColor3 = COLORS.Muted
     end
-    local now = os.clock()
     if now - S.LastRearScan >= 0.15 then
         S.LastRearScan = now
         if C.Aimbot and C.Scan360 and C.RearDefense and not UI.Menu.Visible
@@ -2856,7 +3422,11 @@ RunService:BindToRenderStep(RENDER_ID, Enum.RenderPriority.Camera.Value + 1, fun
             S.RearStatus = "Arka tarayıcı: pasif"
         end
     end
-    if C.AutoPlay then UpdateAutoPlay(cam) else UpdateAutoFire(cam) end
+    if C.AutoPlay then UpdateAutoPlay(cam) else UpdateAutoFire(cam); UpdateTrigger(cam) end
+    if C.AILearn and C.AILearnSave and S.LearnDirty and now - S.LearnLastSave > 30 then
+        S.LearnLastSave = now
+        LearnSave()
+    end
     UI.RearStatus.Text = S.RearStatus
     UI.FireStatus.Text = S.FireStatus
     UI.FireStatus.TextColor3 = (C.AutoFire or GP.Firing) and COLORS.Green or COLORS.Muted
@@ -2879,6 +3449,12 @@ RunService:BindToRenderStep(RENDER_ID, Enum.RenderPriority.Camera.Value + 1, fun
         UI.HookBox.TextColor3 = COLORS.Cyan
     end
     if C.Godmode then RefreshGod() end
+    local ping = 0
+    local okp, pv = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+    if okp and type(pv) == "number" then ping = math.floor(pv) end
+    UI.PerfBox.Text = string.format("FPS: %d | Ping: %d | Remote: %d | Render hatası: %d",
+        S.Fps or 0, ping, S.RemoteRewrites, S.RenderErrors)
+    UI.PerfBox.TextColor3 = (S.Fps or 60) < 30 and COLORS.Red or COLORS.Muted
     UI.PadBox.Text = GP.Status
     UI.PadBox.TextColor3 = GP.Connected and COLORS.Green or COLORS.Muted
 end)
@@ -2901,16 +3477,11 @@ local function Cleanup()
     C.Godmode = false
     local hum, root = APHumanoid()
     if AP.Driving then APRelease(hum, root) end
+    if S.LearnDirty then pcall(LearnSave) end
     RemoveRakHooks()
     pcall(function() RunService:UnbindFromRenderStep(RENDER_ID) end)
     pcall(function() RunService:UnbindFromRenderStep(AIM_ID) end)
     if S.FireBusy then local r = API("mouse1release"); if r then pcall(r) end end
-    if GP.Connected and GP.UserInput then
-        pcall(function()
-            UIS:SetGamepadVibrationMotor(GP.UserInput, Enum.VibrationMotor.Large, 0)
-            UIS:SetGamepadVibrationMotor(GP.UserInput, Enum.VibrationMotor.Small, 0)
-        end)
-    end
     for _, c in ipairs(S.Connections) do pcall(function() c:Disconnect() end) end
     table.clear(S.Connections)
     for p in pairs(S.Visuals) do RemoveESP(p) end
@@ -2940,19 +3511,24 @@ if not C.StealthGUI then
 end
 UI.SelectTab("Wall")
 ApplyConfig(DEFAULTS)
+if C.AILearn and CAPS.fileapi then
+    local ok, m = LearnLoad()
+    if ok then print("[UEA] AI hafızası "..m) end
+end
+if C.AutoLoadLast and CAPS.fileapi then
+    for _, n in ipairs({"Arsenal","last"}) do
+        local ok = LoadConfig(n)
+        if ok then break end
+    end
+end
 task.delay(1.5, function()
     if not GUI.Parent or #GUI:GetChildren() == 0 then
         GUI.Parent = PG; GUIParent = PG
         print("[UEA] GUI render etmedi, PlayerGui'ye taşındı")
     end
 end)
-if CAPS.fileapi then
-    local ok, m = LoadConfig("Arsenal")
-    if ok then CfgMsg(true, m) end
-end
-print("== UNIVERSAL EA V19 ==")
+print("== UNIVERSAL EA V20 ==")
 print("Executor: "..tostring(CAPS.executor).." | hook="..tostring(CAPS.hookmm)
-    .." kurulu="..tostring(S.GodmodeHooked).." raknet="..tostring(CAPS.raknet)
-    .." spherecast="..tostring(CAPS.spherecast))
+    .." kurulu="..tostring(S.GodmodeHooked).." raknet="..tostring(CAPS.raknet))
 for k, v in pairs(LOCKED) do print("  KİLİTLİ "..k.." -> "..v) end
 print("RightShift: menü | Insert: gizle")
